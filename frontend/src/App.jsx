@@ -77,7 +77,7 @@ function FinanceSculpture3D() {
       <mesh ref={outerRingRef}>
         <Torus args={[1.95, 0.03, 16, 80]}>
           <meshStandardMaterial color="#fbbf24" emissive="#d97706" emissiveIntensity={0.7} />
-        </Torus>
+        </mesh>
       </mesh>
       <mesh ref={innerRingRef}>
         <Torus args={[1.48, 0.025, 16, 80]}>
@@ -282,7 +282,7 @@ export default function App() {
     handleEarnXp(30);
   };
 
-  // Ticking/Unticking updates Lifestyle Pool automatically
+  // Ticking a monthly goal chip deducts monthlySave directly from Lifestyle Pool
   const handleToggleMonthCheck = (goalId, monthIndex) => {
     const targetGoal = savedGoals.find((g) => g.id === goalId);
     if (!targetGoal) return;
@@ -307,7 +307,6 @@ export default function App() {
     );
 
     if (willComplete) {
-      // Deduct from Lifestyle Pool when goal month is marked paid
       setBudget((prev) => ({
         ...prev,
         trip_lifestyle_inr: Math.max(0, prev.trip_lifestyle_inr - amount),
@@ -315,7 +314,6 @@ export default function App() {
       setSpentThisMonth((prev) => prev + amount);
       handleEarnXp(25);
     } else {
-      // Add back to Lifestyle Pool if unchecked
       setBudget((prev) => ({
         ...prev,
         trip_lifestyle_inr: prev.trip_lifestyle_inr + amount,
@@ -330,7 +328,6 @@ export default function App() {
       const tickedMonths = targetGoal.checks.filter((c) => c.completed).length;
       if (tickedMonths > 0) {
         const refund = tickedMonths * targetGoal.monthlySave;
-        // Refund back to Lifestyle Pool when deleted
         setBudget((prev) => ({
           ...prev,
           trip_lifestyle_inr: prev.trip_lifestyle_inr + refund,
@@ -699,7 +696,7 @@ export default function App() {
             </div>
 
             <p style={{ fontSize: "0.86rem", color: "#94a3b8" }}>
-              Select target date to compute monthly savings. Marking monthly checks automatically deducts from your Lifestyle Pool.
+              Select target date to compute monthly savings. Ticking each month deducts that monthly amount from your Lifestyle Pool.
             </p>
 
             <form onSubmit={handleAddGoalPlan} style={{ marginTop: "1rem" }}>
