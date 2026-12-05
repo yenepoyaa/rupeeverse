@@ -291,7 +291,6 @@ export default function App() {
     setSubscriptions((prev) => prev.filter((s) => s.id !== id));
   };
 
-  // Deducts from Fixed Expenses / Needs budget when marked Paid
   const handleToggleSubPaid = (sub) => {
     const nextPaid = !sub.paid;
     setSubscriptions((prev) =>

@@ -281,7 +281,7 @@ export default function VoiceTracker({
       </div>
 
       <p style={{ fontSize: "0.86rem", color: "#94a3b8" }}>
-        Voice ബട്ടൺ അമർത്തി മൈക്ക് പെർമിഷൻ നൽകി ഏത് സാമ്പത്തിക കാര്യവും മലയാളത്തിൽ ചോദിക്കൂ.
+        Tap Voice to allow mic permission and ask anything about the app, goals, or budget changes in Malayalam.
       </p>
 
       <form onSubmit={handleAskAssistant} className="input-group">
@@ -308,8 +308,8 @@ export default function VoiceTracker({
           onChange={(e) => setTranscript(e.target.value)}
           placeholder={
             listening
-              ? "മലയാളത്തിൽ സംസാരിക്കൂ..."
-              : "എന്ത് സംശയവും ചോദിക്കൂ..."
+              ? "Listening in Malayalam..."
+              : "Ask any app doubt, goal plan, or budget change..."
           }
           className="clean-input"
           disabled={loading}
