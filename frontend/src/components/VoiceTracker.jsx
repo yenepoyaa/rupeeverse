@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Mic, Square, Send, Volume2, Bot } from "lucide-react";
+import { Mic, Square, Send, Volume2, VolumeX, Bot } from "lucide-react";
 
 const API_BASE_URL = "https://rupeeverse-backend.onrender.com";
 
@@ -12,13 +12,23 @@ export default function VoiceTracker({
 }) {
   const [transcript, setTranscript] = useState("");
   const [aiReply, setAiReply] = useState(
-    "നമസ്കാരം! നിങ്ങളുടെ അധിക ചിലവുകളോ സാമ്പത്തിക ചോദ്യങ്ങളോ മലയാളത്തിൽ പറയൂ അല്ലെങ്കിൽ ടൈപ്പ് ചെയ്ത് അയക്കൂ. ഞാൻ ബഡ്ജറ്റ് റീമാപ്പ് ചെയ്ത് സഹായിക്കാം."
+    "നമസ്കാരം! ഈ ആപ്പിനെക്കുറിച്ചുള്ള സംശയങ്ങൾ, എങ്ങനെ പണം സേവ് ചെയ്യാം, ഏത് SIP ആണ് നല്ലത്, അല്ലെങ്കിൽ ബഡ്ജറ്റ് റീമാപ്പ് ചെയ്യേണ്ട കാര്യങ്ങൾ മലയാളത്തിൽ ചോദിക്കൂ."
   );
   const [listening, setListening] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const recognitionRef = useRef(null);
   const mountedRef = useRef(true);
+
+  const stopSpeaking = () => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    if (mountedRef.current) {
+      setSpeaking(false);
+    }
+  };
 
   useEffect(() => {
     mountedRef.current = true;
@@ -32,9 +42,7 @@ export default function VoiceTracker({
         }
         recognitionRef.current = null;
       }
-      if ("speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
+      stopSpeaking();
     };
   }, []);
 
@@ -51,11 +59,21 @@ export default function VoiceTracker({
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = "ml-IN";
-    utterance.rate = 0.92;
+    utterance.rate = 0.94;
 
     const voices = window.speechSynthesis.getVoices();
     const mlVoice = voices.find((v) => v.lang?.toLowerCase().startsWith("ml"));
     if (mlVoice) utterance.voice = mlVoice;
+
+    utterance.onstart = () => {
+      if (mountedRef.current) setSpeaking(true);
+    };
+    utterance.onend = () => {
+      if (mountedRef.current) setSpeaking(false);
+    };
+    utterance.onerror = () => {
+      if (mountedRef.current) setSpeaking(false);
+    };
 
     window.speechSynthesis.speak(utterance);
   };
@@ -67,7 +85,7 @@ export default function VoiceTracker({
       window.SpeechRecognition || window.webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-      setAiReply("ഈ ബ്രൗസറിൽ വോയിസ് റെക്കഗ്നിഷൻ ലഭ്യമല്ല. താഴെ ടൈപ്പ് ചെയ്ത് അയക്കൂ.");
+      setAiReply("ഈ ബ്രൗസറിൽ വോയിസ് റെക്കഗ്നിഷൻ ലഭ്യമല്ല. താഴെ ടൈപ്പ് ചെയ്ത് ചോദിക്കൂ.");
       return;
     }
 
@@ -79,6 +97,8 @@ export default function VoiceTracker({
       }
       return;
     }
+
+    stopSpeaking();
 
     try {
       const recognition = new SpeechRecognition();
@@ -128,8 +148,9 @@ export default function VoiceTracker({
     const cleanText = transcript.trim();
     if (!cleanText || loading) return;
 
+    stopSpeaking();
     setLoading(true);
-    setAiReply("നിങ്ങളുടെ സന്ദേശം പരിശോധിക്കുന്നു...");
+    setAiReply("AI സാമ്പത്തിക ഉപദേഷ്ടാവ് പരിശോധിക്കുന്നു...");
 
     try {
       const response = await fetch(`${API_BASE_URL}/api/malayalam-voice/`, {
@@ -147,12 +168,10 @@ export default function VoiceTracker({
       });
 
       const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "Server error");
-      }
+      if (!response.ok) throw new Error(data.error || "Server error");
 
       const replyText =
-        data.reply_ml || data.reply || "നിങ്ങളുടെ ബഡ്ജറ്റ് പരിശോധിച്ചു.";
+        data.reply_ml || data.reply || "നിങ്ങളുടെ ചോദ്യത്തിന് ഉത്തരം നൽകിയിട്ടുണ്ട്.";
 
       if (!mountedRef.current) return;
 
@@ -193,20 +212,39 @@ export default function VoiceTracker({
       <div className="card-header">
         <h2 className="card-title">
           <Bot size={20} color="#22d3ee" />
-          Malayalam Voice AI Advisor
+          Malayalam Voice AI Coach
         </h2>
-        <button
-          type="button"
-          className="pill-btn"
-          onClick={() => speakMalayalam(aiReply)}
-        >
-          <Volume2 size={14} />
-          Replay Audio
-        </button>
+
+        <div style={{ display: "flex", gap: "0.45rem" }}>
+          {speaking ? (
+            <button
+              type="button"
+              className="pill-btn"
+              onClick={stopSpeaking}
+              style={{
+                background: "rgba(244, 63, 94, 0.2)",
+                borderColor: "#f43f5e",
+                color: "#fda4af",
+              }}
+            >
+              <VolumeX size={14} />
+              Stop Voice
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="pill-btn"
+              onClick={() => speakMalayalam(aiReply)}
+            >
+              <Volume2 size={14} />
+              Listen ML
+            </button>
+          )}
+        </div>
       </div>
 
-      <p style={{ fontSize: "0.84rem", color: "#94a3b8" }}>
-        Tap the mic and speak in Malayalam (e.g., <em>"ഈ മാസം 3000 രൂപ അധിക ചിലവ് വന്നു"</em>) to remap your budget live.
+      <p style={{ fontSize: "0.83rem", color: "#94a3b8" }}>
+        Turn on voice and ask anything about this app, saving tips, SIP options, or budget updates in Malayalam.
       </p>
 
       <form onSubmit={handleAskAssistant} className="input-group">
@@ -218,11 +256,11 @@ export default function VoiceTracker({
         >
           {listening ? (
             <>
-              <Square size={16} /> Stop
+              <Square size={16} /> Stop Mic
             </>
           ) : (
             <>
-              <Mic size={16} /> Speak (ML)
+              <Mic size={16} /> Voice (ML)
             </>
           )}
         </button>
@@ -234,7 +272,7 @@ export default function VoiceTracker({
           placeholder={
             listening
               ? "Listening in Malayalam..."
-              : "Speak or type in Malayalam / English..."
+              : "Ask any doubt, SIP tip, saving plan, or expense..."
           }
           className="clean-input"
           disabled={loading}
@@ -246,13 +284,13 @@ export default function VoiceTracker({
           className="btn-primary"
         >
           <Send size={15} />
-          {loading ? "Thinking..." : "Remap"}
+          {loading ? "Thinking..." : "Ask AI"}
         </button>
       </form>
 
       <div className="ai-box">
         <strong style={{ color: "#34d399", display: "block", marginBottom: "0.25rem" }}>
-          AI Assistant (Malayalam):
+          AI Coach (Malayalam):
         </strong>
         {aiReply}
       </div>
