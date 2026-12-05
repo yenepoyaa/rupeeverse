@@ -150,7 +150,7 @@ export default function App() {
   const [dailySpentToday, setDailySpentToday] = useState(0);
   const [dailyExpenseInput, setDailyExpenseInput] = useState("");
 
-  // Goal Planner State (Working Calendar + Monthly Checkmarks -> Deducts from Lifestyle Pool)
+  // Goal Planner State
   const todayIso = new Date().toISOString().slice(0, 10);
   const [goalTitle, setGoalTitle] = useState("");
   const [goalTargetAmount, setGoalTargetAmount] = useState("");
@@ -282,7 +282,7 @@ export default function App() {
     handleEarnXp(30);
   };
 
-  // Ticking a monthly goal checkbox automatically deducts monthlySave from Lifestyle Pool
+  // Ticking/Unticking updates Lifestyle Pool automatically
   const handleToggleMonthCheck = (goalId, monthIndex) => {
     const targetGoal = savedGoals.find((g) => g.id === goalId);
     if (!targetGoal) return;
@@ -307,6 +307,7 @@ export default function App() {
     );
 
     if (willComplete) {
+      // Deduct from Lifestyle Pool when goal month is marked paid
       setBudget((prev) => ({
         ...prev,
         trip_lifestyle_inr: Math.max(0, prev.trip_lifestyle_inr - amount),
@@ -314,6 +315,7 @@ export default function App() {
       setSpentThisMonth((prev) => prev + amount);
       handleEarnXp(25);
     } else {
+      // Add back to Lifestyle Pool if unchecked
       setBudget((prev) => ({
         ...prev,
         trip_lifestyle_inr: prev.trip_lifestyle_inr + amount,
@@ -328,6 +330,7 @@ export default function App() {
       const tickedMonths = targetGoal.checks.filter((c) => c.completed).length;
       if (tickedMonths > 0) {
         const refund = tickedMonths * targetGoal.monthlySave;
+        // Refund back to Lifestyle Pool when deleted
         setBudget((prev) => ({
           ...prev,
           trip_lifestyle_inr: prev.trip_lifestyle_inr + refund,
@@ -696,7 +699,7 @@ export default function App() {
             </div>
 
             <p style={{ fontSize: "0.86rem", color: "#94a3b8" }}>
-              Select your target day, month, and year on the calendar. Ticking each month deducts that monthly amount from your Lifestyle Pool.
+              Select target date to compute monthly savings. Marking monthly checks automatically deducts from your Lifestyle Pool.
             </p>
 
             <form onSubmit={handleAddGoalPlan} style={{ marginTop: "1rem" }}>
