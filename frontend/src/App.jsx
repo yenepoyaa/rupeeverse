@@ -120,9 +120,10 @@ function formatCalendarDate(endIso) {
   });
 }
 
-function getDaysInCurrentMonth() {
+function getDaysRemainingInMonth() {
   const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const totalDays = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  return Math.max(1, totalDays - now.getDate() + 1);
 }
 
 export default function App() {
@@ -149,7 +150,7 @@ export default function App() {
   const [dailySpentToday, setDailySpentToday] = useState(0);
   const [dailyExpenseInput, setDailyExpenseInput] = useState("");
 
-  // Goal Planner State (Working Calendar + Monthly Checkmarks)
+  // Goal Planner State (Working Calendar + Monthly Checkmarks -> Lifestyle Pool)
   const todayIso = new Date().toISOString().slice(0, 10);
   const [goalTitle, setGoalTitle] = useState("");
   const [goalTargetAmount, setGoalTargetAmount] = useState("");
@@ -281,22 +282,41 @@ export default function App() {
     handleEarnXp(30);
   };
 
+  // Ticking a monthly goal chip deducts monthlySave from Lifestyle Pool
   const handleToggleMonthCheck = (goalId, monthIndex) => {
+    let deltaLifestyle = 0;
+    let earnedXp = false;
+
     setSavedGoals((prev) =>
       prev.map((goal) => {
         if (goal.id !== goalId) return goal;
-        let earned = false;
         const nextChecks = goal.checks.map((c) => {
-          if (c.monthIndex === monthIndex) {
-            if (!c.completed) earned = true;
-            return { ...c, completed: !c.completed };
+          if (c.monthIndex !== monthIndex) return c;
+          const nextDone = !c.completed;
+          if (nextDone) {
+            deltaLifestyle -= goal.monthlySave;
+            earnedXp = true;
+          } else {
+            deltaLifestyle += goal.monthlySave;
           }
-          return c;
+          return { ...c, completed: nextDone };
         });
-        if (earned) handleEarnXp(25);
         return { ...goal, checks: nextChecks };
       })
     );
+
+    if (deltaLifestyle !== 0) {
+      setBudget((prev) => ({
+        ...prev,
+        trip_lifestyle_inr: Math.max(0, prev.trip_lifestyle_inr + deltaLifestyle),
+      }));
+      if (deltaLifestyle < 0) {
+        setSpentThisMonth((prev) => prev + Math.abs(deltaLifestyle));
+      } else {
+        setSpentThisMonth((prev) => Math.max(0, prev - deltaLifestyle));
+      }
+    }
+    if (earnedXp) handleEarnXp(25);
   };
 
   const handleRemoveGoalPlan = (id) => {
@@ -348,8 +368,8 @@ export default function App() {
       ? budget.savings_investments_inr
       : budget.trip_lifestyle_inr;
 
-  const daysThisMonth = getDaysInCurrentMonth();
-  const calculatedDailyLimit = Math.floor(activePoolAmount / daysThisMonth);
+  const daysRemainingInMonth = getDaysRemainingInMonth();
+  const calculatedDailyLimit = Math.floor(activePoolAmount / daysRemainingInMonth);
   const dailyRemaining = Math.max(0, calculatedDailyLimit - dailySpentToday);
   const xpProgress = ((gamification.xp % 500) / 500) * 100;
 
@@ -575,7 +595,7 @@ export default function App() {
                 Daily Spend Tracker
               </h2>
               <span style={{ fontSize: "0.8rem", fontWeight: 800, color: "#38bdf8" }}>
-                {daysThisMonth} Days This Month
+                {daysRemainingInMonth} {daysRemainingInMonth === 1 ? "Day" : "Days"} Left in Month
               </span>
             </div>
 
@@ -624,7 +644,7 @@ export default function App() {
 
             <div className="metrics-3">
               <div className="stat-tile">
-                <div className="stat-label">Daily Limit ({daysThisMonth}d)</div>
+                <div className="stat-label">Daily Limit ({daysRemainingInMonth}d left)</div>
                 <div className="stat-value" style={{ color: "#38bdf8" }}>
                   {formatINR(calculatedDailyLimit)}
                 </div>
@@ -655,17 +675,20 @@ export default function App() {
                 <CalendarPlus size={21} color="#fbbf24" />
                 Calendar Goal Planner
               </h2>
+              <span style={{ fontSize: "0.8rem", fontWeight: 800, color: "#fbbf24" }}>
+                Lifestyle Pool: {formatINR(budget.trip_lifestyle_inr)}
+              </span>
             </div>
 
             <p style={{ fontSize: "0.86rem", color: "#94a3b8" }}>
-              Select your target day, month, and year on the calendar to calculate exact monthly savings required (no extra return assumptions).
+              Select your target day, month, and year on the calendar. Ticking each month deducts that monthly amount from your Lifestyle Pool.
             </p>
 
             <form onSubmit={handleAddGoalPlan} style={{ marginTop: "1rem" }}>
               <div className="input-group" style={{ marginTop: 0 }}>
                 <input
                   type="text"
-                  placeholder="Event or goal title"
+                  placeholder="Event or goal title (e.g. Goa Trip)"
                   value={goalTitle}
                   onChange={(e) => setGoalTitle(e.target.value)}
                   className="clean-input"
@@ -762,7 +785,7 @@ export default function App() {
                           </div>
                           <div style={{ fontSize: "0.8rem", color: "#94a3b8", marginTop: "0.2rem" }}>
                             Target {formatINR(g.targetAmount)} • End Date:{" "}
-                            {formatCalendarDate(g.targetDate)} • {formatINR(g.monthlySave)}/mo
+                            {formatCalendarDate(g.targetDate)} • {formatINR(g.monthlySave)}/mo from Lifestyle
                           </div>
                         </div>
                         <button
