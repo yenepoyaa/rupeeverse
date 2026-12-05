@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Plus, Edit2, Trash2, Check, X, Bell, Sparkles } from "lucide-react";
+import { Plus, Edit2, Trash2, Check, X, Bell, Award } from "lucide-react";
 
 export default function SubscriptionManager({
   subscriptions,
@@ -57,7 +57,7 @@ export default function SubscriptionManager({
     <div className="neon-card">
       <div className="card-header">
         <h2 className="card-title">
-          <Bell size={19} color="#f43f5e" />
+          <Bell size={21} color="#f43f5e" />
           Subscriptions Manager
         </h2>
         <button
@@ -66,14 +66,10 @@ export default function SubscriptionManager({
             resetForm();
             setIsAdding(true);
           }}
-          className="pill-btn"
-          style={{
-            background: "rgba(16, 185, 129, 0.16)",
-            borderColor: "rgba(16, 185, 129, 0.4)",
-            color: "#34d399",
-          }}
+          className="btn-primary"
+          style={{ padding: "0.55rem 1.15rem", fontSize: "0.84rem" }}
         >
-          <Plus size={14} /> Add
+          <Plus size={16} /> Add Subscription
         </button>
       </div>
 
@@ -81,15 +77,15 @@ export default function SubscriptionManager({
         <form
           onSubmit={handleSave}
           style={{
-            background: "rgba(7, 11, 20, 0.88)",
-            border: "1px solid rgba(56, 189, 248, 0.3)",
-            borderRadius: "16px",
-            padding: "1rem",
-            marginBottom: "1rem",
+            background: "rgba(5, 8, 17, 0.94)",
+            border: "2px solid rgba(56, 189, 248, 0.35)",
+            borderRadius: "18px",
+            padding: "1.15rem",
+            marginBottom: "1.1rem",
           }}
         >
-          <div style={{ fontSize: "0.82rem", fontWeight: 700, marginBottom: "0.6rem", color: "#38bdf8" }}>
-            {editingId ? "Edit Subscription" : "Add Subscription"}
+          <div style={{ fontSize: "0.86rem", fontWeight: 800, marginBottom: "0.7rem", color: "#38bdf8" }}>
+            {editingId ? "Edit Subscription" : "New Subscription"}
           </div>
           <div className="input-group" style={{ marginTop: 0 }}>
             <input
@@ -110,39 +106,39 @@ export default function SubscriptionManager({
             />
             <input
               type="text"
-              placeholder="Due info (e.g., Monthly • 10th)"
+              placeholder="Due info (e.g. Monthly • 10th)"
               value={due}
               onChange={(e) => setDue(e.target.value)}
               className="clean-input"
             />
           </div>
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem", marginTop: "0.75rem" }}>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.65rem", marginTop: "0.85rem" }}>
             <button type="button" onClick={resetForm} className="pill-btn">
-              <X size={14} /> Cancel
+              <X size={15} /> Cancel
             </button>
-            <button type="submit" className="btn-primary" style={{ padding: "0.45rem 1rem", fontSize: "0.82rem" }}>
-              <Check size={14} /> Save
+            <button type="submit" className="btn-primary" style={{ padding: "0.55rem 1.25rem", fontSize: "0.85rem" }}>
+              <Check size={16} /> Save
             </button>
           </div>
         </form>
       )}
 
-      <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
         {subscriptions.length === 0 && (
-          <div style={{ fontSize: "0.84rem", color: "#94a3b8", textAlign: "center", padding: "0.9rem" }}>
-            No subscriptions yet. Click "Add" to create one.
+          <div style={{ fontSize: "0.88rem", color: "#94a3b8", textAlign: "center", padding: "1.25rem" }}>
+            No subscriptions tracked yet. Click "Add Subscription" to add one.
           </div>
         )}
 
         {subscriptions.map((sub) => (
           <div key={sub.id} className="sub-row">
             <div>
-              <div style={{ fontWeight: 700, fontSize: "0.94rem" }}>{sub.name}</div>
-              <div style={{ fontSize: "0.76rem", color: "#94a3b8" }}>{sub.due}</div>
+              <div style={{ fontWeight: 800, fontSize: "1rem", color: "#f8fafc" }}>{sub.name}</div>
+              <div style={{ fontSize: "0.78rem", color: "#94a3b8", marginTop: "0.15rem" }}>{sub.due}</div>
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-              <span style={{ fontWeight: 800, fontSize: "0.95rem", marginRight: "0.2rem" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.65rem", flexWrap: "wrap" }}>
+              <span style={{ fontWeight: 900, fontSize: "1.05rem", color: "#38bdf8" }}>
                 {formatINR(sub.amount)}
               </span>
 
@@ -151,22 +147,30 @@ export default function SubscriptionManager({
                 onClick={() => onTogglePaid(sub)}
                 className={sub.paid ? "paid-stamp-3d" : "pill-btn"}
               >
-                <Sparkles size={13} />
-                {sub.paid ? "Paid ✨ ✓" : "Paid"}
+                {sub.paid ? (
+                  <>
+                    <Award size={16} style={{ color: "#fbbf24" }} />
+                    Paid ✨ ✓
+                  </>
+                ) : (
+                  <>
+                    <Check size={15} /> Mark Paid
+                  </>
+                )}
               </button>
 
               <button type="button" onClick={() => startEdit(sub)} className="pill-btn" title="Edit">
-                <Edit2 size={13} />
+                <Edit2 size={15} />
               </button>
 
               <button
                 type="button"
                 onClick={() => onDelete(sub.id)}
                 className="pill-btn"
-                style={{ color: "#fb7185", borderColor: "rgba(244, 63, 94, 0.3)" }}
+                style={{ color: "#fb7185", borderColor: "rgba(244, 63, 94, 0.38)" }}
                 title="Delete"
               >
-                <Trash2 size={13} />
+                <Trash2 size={15} />
               </button>
             </div>
           </div>

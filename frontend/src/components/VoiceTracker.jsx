@@ -13,7 +13,7 @@ export default function VoiceTracker({
 }) {
   const [transcript, setTranscript] = useState("");
   const [aiReply, setAiReply] = useState(
-    "നമസ്കാരം! ഈ ആപ്പിനെക്കുറിച്ചുള്ള സംശയങ്ങൾ, സേവിങ്സ് ടിപ്സ്, ഗോൾ പ്ലാനിങ്, അല്ലെങ്കിൽ ബഡ്ജറ്റ് മാറ്റങ്ങൾ എന്നിവ മലയാളത്തിൽ ചോദിക്കൂ."
+    "നമസ്കാരം! നിങ്ങളുടെ ബഡ്ജറ്റ്, ഗോൾ പ്ലാൻ, സബ്സ്ക്രിപ്ഷൻ വിവരങ്ങൾ എന്നിവ മലയാളത്തിൽ ചോദിക്കൂ, ഞാൻ സഹായിക്കാം."
   );
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -94,7 +94,7 @@ export default function VoiceTracker({
 
     if (!SpeechRecognition) {
       if (mountedRef.current) {
-        setAiReply("ഈ ബ്രൗസറിൽ വോയിസ് റെക്കഗ്നിഷൻ ലഭ്യമല്ല. താഴെ ടൈപ്പ് ചെയ്ത് ചോദിക്കൂ.");
+        setAiReply("ഈ ബ്രൗസറിൽ വോയിസ് റെക്കഗ്നിഷൻ ലഭ്യമല്ല. ടൈപ്പ് ചെയ്ത് ചോദിക്കൂ.");
       }
       releaseMicStream();
       return;
@@ -125,7 +125,7 @@ export default function VoiceTracker({
         releaseMicStream();
         const errorMap = {
           "not-allowed": "മൈക്രോഫോൺ അനുമതി നിഷേധിച്ചു. ബ്രൗസർ സെറ്റിങ്സിൽ മൈക്ക് Allow ചെയ്യുക.",
-          "no-speech": "ശബ്ദം കേട്ടില്ല. വീണ്ടും സംസാരിക്കൂ.",
+          "no-speech": "ശബ്ദം വ്യക്തമായില്ല. വീണ്ടും സംസാരിക്കൂ.",
           "audio-capture": "മൈക്രോഫോൺ കണ്ടെത്താനായില്ല.",
         };
         if (errorMap[event.error]) setAiReply(errorMap[event.error]);
@@ -142,7 +142,7 @@ export default function VoiceTracker({
     } catch (err) {
       setListening(false);
       releaseMicStream();
-      setAiReply("മൈക്രോഫോൺ ആരംഭിക്കാൻ കഴിഞ്ഞില്ല. വീണ്ടും ശ്രമിക്കൂ.");
+      setAiReply("മൈക്രോഫോൺ ആരംഭിക്കാൻ കഴിഞ്ഞില്ല.");
     }
   };
 
@@ -160,7 +160,7 @@ export default function VoiceTracker({
       } catch (err) {
         if (mountedRef.current) {
           setListening(false);
-          setAiReply("മൈക്രോഫോൺ പെർമിഷൻ അനുവദിക്കുക. എങ്കിലേ ശബ്ദം കേൾക്കാൻ സാധിക്കൂ.");
+          setAiReply("മൈക്രോഫോൺ പെർമിഷൻ അനുവദിക്കൂ. എങ്കിലേ ശബ്ദം കേൾക്കാൻ സാധിക്കൂ.");
         }
         return;
       }
@@ -250,7 +250,7 @@ export default function VoiceTracker({
     <div className="neon-card">
       <div className="card-header">
         <h2 className="card-title">
-          <Bot size={20} color="#22d3ee" />
+          <Bot size={22} color="#22d3ee" />
           Malayalam Voice AI Coach
         </h2>
 
@@ -260,12 +260,12 @@ export default function VoiceTracker({
             className="pill-btn"
             onClick={stopSpeaking}
             style={{
-              background: "rgba(244, 63, 94, 0.22)",
+              background: "rgba(244, 63, 94, 0.25)",
               borderColor: "#f43f5e",
               color: "#fda4af",
             }}
           >
-            <VolumeX size={14} />
+            <VolumeX size={16} />
             Stop Voice
           </button>
         ) : (
@@ -274,14 +274,14 @@ export default function VoiceTracker({
             className="pill-btn"
             onClick={() => speakMalayalam(aiReply)}
           >
-            <Volume2 size={14} />
+            <Volume2 size={16} />
             Listen ML
           </button>
         )}
       </div>
 
-      <p style={{ fontSize: "0.83rem", color: "#94a3b8" }}>
-        Tap Voice to allow mic permission and ask anything about the app, savings, goals, or budget changes in Malayalam.
+      <p style={{ fontSize: "0.86rem", color: "#94a3b8" }}>
+        Voice ബട്ടൺ അമർത്തി മൈക്ക് പെർമിഷൻ നൽകി ഏത് സാമ്പത്തിക കാര്യവും മലയാളത്തിൽ ചോദിക്കൂ.
       </p>
 
       <form onSubmit={handleAskAssistant} className="input-group">
@@ -293,11 +293,11 @@ export default function VoiceTracker({
         >
           {listening ? (
             <>
-              <Square size={16} /> Stop Mic
+              <Square size={18} /> Stop Mic
             </>
           ) : (
             <>
-              <Mic size={16} /> Voice (ML)
+              <Mic size={18} /> Voice (ML)
             </>
           )}
         </button>
@@ -308,8 +308,8 @@ export default function VoiceTracker({
           onChange={(e) => setTranscript(e.target.value)}
           placeholder={
             listening
-              ? "Listening in Malayalam..."
-              : "Ask any app doubt, goal plan, or budget change..."
+              ? "മലയാളത്തിൽ സംസാരിക്കൂ..."
+              : "എന്ത് സംശയവും ചോദിക്കൂ..."
           }
           className="clean-input"
           disabled={loading}
@@ -320,13 +320,13 @@ export default function VoiceTracker({
           disabled={loading || !transcript.trim()}
           className="btn-primary"
         >
-          <Send size={15} />
-          {loading ? "Processing..." : "Send"}
+          <Send size={16} />
+          {loading ? "Processing..." : "Execute"}
         </button>
       </form>
 
       <div className="ai-box">
-        <strong style={{ color: "#34d399", display: "block", marginBottom: "0.25rem" }}>
+        <strong style={{ color: "#34d399", display: "block", marginBottom: "0.4rem" }}>
           AI Coach (Malayalam):
         </strong>
         {aiReply}
