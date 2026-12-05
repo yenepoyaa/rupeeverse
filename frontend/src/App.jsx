@@ -89,6 +89,8 @@ function FinanceSculpture3D() {
   );
 }
 
+const API_BASE_URL = "https://rupeeverse-backend.onrender.com";
+
 const TABS = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "budget", label: "Salary & Daily Spend", icon: Wallet },
@@ -180,7 +182,7 @@ export default function App() {
     });
   };
 
-  const handleUpdateBudgetCalculation = (e) => {
+  const handleUpdateBudgetCalculation = async (e) => {
     if (e) e.preventDefault();
     if (numericSalary <= 0) return;
 
@@ -191,14 +193,39 @@ export default function App() {
     const savings = Math.round(availableBalance * 0.5);
     const lifestyle = availableBalance - savings;
 
-    setBudget({
+    const localBudget = {
       fixed_expenses_inr: parsedFixed,
       savings_investments_inr: savings,
       trip_lifestyle_inr: lifestyle,
       advice: `Salary ${formatINR(numericSalary)} minus Fixed Expenses ${formatINR(parsedFixed)} leaves ${formatINR(availableBalance)}. Divided equally: Savings ${formatINR(savings)} & Lifestyle ${formatINR(lifestyle)}.`,
-    });
-
+    };
+    setBudget(localBudget);
     handleEarnXp(25);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/analyze-salary/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          salary: numericSalary,
+          fixed_expenses: parsedFixed,
+        }),
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setBudget((prev) => ({
+          fixed_expenses_inr:
+            Number(data.fixed_expenses_inr ?? prev.fixed_expenses_inr) || 0,
+          savings_investments_inr:
+            Number(data.savings_investments_inr ?? prev.savings_investments_inr) || 0,
+          trip_lifestyle_inr:
+            Number(data.trip_lifestyle_inr ?? prev.trip_lifestyle_inr) || 0,
+          advice: data.advice || prev.advice,
+        }));
+      }
+    } catch {
+      // Keep local allocation if backend is sleeping or offline
+    }
   };
 
   const handleLogDailySpend = (e) => {
@@ -453,8 +480,7 @@ export default function App() {
               onBudgetRemapped={(updated) =>
                 setBudget((prev) => ({
                   fixed_expenses_inr:
-                    Number(updated.fixed_expenses_inr ?? prev.fixed_expenses_inr) ||
-                    prev.fixed_expenses_inr,
+                    Number(updated.fixed_expenses_inr ?? prev.fixed_expenses_inr) || 0,
                   savings_investments_inr:
                     Number(updated.savings_investments_inr ?? prev.savings_investments_inr) ||
                     0,
@@ -829,8 +855,7 @@ export default function App() {
             onBudgetRemapped={(updated) =>
               setBudget((prev) => ({
                 fixed_expenses_inr:
-                  Number(updated.fixed_expenses_inr ?? prev.fixed_expenses_inr) ||
-                  prev.fixed_expenses_inr,
+                  Number(updated.fixed_expenses_inr ?? prev.fixed_expenses_inr) || 0,
                 savings_investments_inr:
                   Number(updated.savings_investments_inr ?? prev.savings_investments_inr) ||
                   0,

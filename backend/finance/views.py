@@ -11,13 +11,12 @@ from google.genai import types
 logger = logging.getLogger(__name__)
 
 APP_KNOWLEDGE_BASE = """
-RupeeVerse AI App Guide:
-- 3D Wealth Sculpture: Interactive 3D finance visual in the dashboard showing savings, needs, and lifestyle balance.
-- AI Monthly Salary Allocator: Splits monthly INR salary using the 50/30/20 rule (50% Needs & Essentials, 30% Savings & SIP, 20% Trips & Lifestyle).
-- Goal & Event Savings Planner: Calculates exact monthly INR savings needed for a target amount over N months (without assuming extra investment returns), with an Add option to save goals.
-- Subscriptions Manager: Add, edit, delete, and mark recurring subscriptions as paid.
-- Malayalam Voice AI Coach: Understands Malayalam/English voice or text, answers doubts about RupeeVerse AI features and personal finance (saving tips, emergency funds, Indian SIPs like Nifty 50 Index, Flexi-Cap, Liquid funds), remaps budget on new expenses, and replies in Malayalam.
-- Localization: Uses Indian Rupee (₹) with en-IN formatting and empty initial salary input.
+RupeeVerse AI Navigation & Features:
+1. Overview: Displays the 3D Rupee Vault sculpture, monthly salary, spent this month, daily remaining allowance, and Wealth XP.
+2. Salary & Daily Spend: Deducts fixed expenses/EMIs from monthly salary, splits the remaining balance equally into Savings Pool and Lifestyle Pool, and lets the user choose either Savings or Lifestyle (ON while the other stays OFF) to calculate daily spend limits based on the current month's total days.
+3. Goal Planner: Calendar-based goal planner where users pick a target date, calculate exact monthly INR savings needed (with zero extra return assumptions), add plans, and tick off monthly checkmarks.
+4. Subscriptions: Full CRUD manager (Add, Edit, Delete, Mark Paid) with 3D paid stamp visual feedback that deducts paid amounts from Fixed Expenses.
+5. AI Coach: Malayalam voice and text assistant that answers app doubts, suggests savings or Indian SIP strategies, updates budget allocations when expenses or remaps are requested, and can be stopped anytime while speaking.
 """
 
 
@@ -48,104 +47,38 @@ def _get_gemini_client():
     return genai.Client(api_key=api_key)
 
 
-def _split_salary_50_30_20(salary):
+def _split_dynamic_budget(salary, fixed_expenses):
     salary = _safe_int(salary)
-    needs = round(salary * 0.50)
-    savings = round(salary * 0.30)
-    lifestyle = salary - needs - savings
+    fixed = min(salary, _safe_int(fixed_expenses))
+    available = max(0, salary - fixed)
+    savings = round(available * 0.5)
+    lifestyle = available - savings
     return {
-        "needs_expenses_inr": needs,
+        "fixed_expenses_inr": fixed,
         "savings_investments_inr": savings,
         "trip_lifestyle_inr": lifestyle,
         "advice": (
-            f"50/30/20 plan for ₹{salary:,}: Needs ₹{needs:,}, "
-            f"Savings & SIP ₹{savings:,}, Trips & Lifestyle ₹{lifestyle:,}."
+            f"Salary ₹{salary:,} minus Fixed Expenses ₹{fixed:,} leaves ₹{available:,}. "
+            f"Split equally: Savings ₹{savings:,} and Lifestyle ₹{lifestyle:,}."
         ),
     }
 
 
-def _normalize_budget(budget, salary):
-    defaults = _split_salary_50_30_20(salary)
+def _normalize_budget(budget, salary, fixed_expenses):
+    defaults = _split_dynamic_budget(salary, fixed_expenses)
     if not isinstance(budget, dict):
-        budget = {}
+        return defaults
 
-    needs = _safe_int(budget.get("needs_expenses_inr"), defaults["needs_expenses_inr"])
+    fixed = _safe_int(budget.get("fixed_expenses_inr"), defaults["fixed_expenses_inr"])
     savings = _safe_int(budget.get("savings_investments_inr"), defaults["savings_investments_inr"])
     lifestyle = _safe_int(budget.get("trip_lifestyle_inr"), defaults["trip_lifestyle_inr"])
-    total = needs + savings + lifestyle
-
-    if salary > 0:
-        if total == 0:
-            return {
-                "needs_expenses_inr": defaults["needs_expenses_inr"],
-                "savings_investments_inr": defaults["savings_investments_inr"],
-                "trip_lifestyle_inr": defaults["trip_lifestyle_inr"],
-                "advice": budget.get("advice", defaults["advice"]),
-            }
-        if total != salary:
-            needs = round(needs * salary / total)
-            savings = round(savings * salary / total)
-            lifestyle = salary - needs - savings
+    advice = (budget.get("advice") or defaults["advice"]).strip()
 
     return {
-        "needs_expenses_inr": needs,
+        "fixed_expenses_inr": fixed,
         "savings_investments_inr": savings,
         "trip_lifestyle_inr": lifestyle,
-        "advice": budget.get("advice", defaults["advice"]),
-    }
-
-
-def _extract_expense_amount(message):
-    message_lower = message.lower()
-    expense_keywords = [
-        "spent", "spend", "expense", "paid", "purchase", "bought", "cost",
-        "ചിലവ്", "ചെലവ്", "ചിലവായി", "ചെലവായി", "ചിലവാക്കി", "ചെലവാക്കി",
-        "വാങ്ങി", "കൊടുത്തു", "പണം പോയി", "രൂപ പോയി",
-    ]
-    if not any(kw in message_lower for kw in expense_keywords):
-        return 0
-
-    digits = "".join(ch if ch.isdigit() else " " for ch in message).split()
-    if not digits:
-        return 0
-    return _safe_int(digits[0])
-
-
-def _fallback_malayalam_response(message, salary, budget):
-    normalized = _normalize_budget(budget, salary)
-    needs = normalized["needs_expenses_inr"]
-    savings = normalized["savings_investments_inr"]
-    lifestyle = normalized["trip_lifestyle_inr"]
-    extra_expense = _extract_expense_amount(message)
-
-    if extra_expense > 0:
-        adj_lifestyle = max(0, lifestyle - extra_expense)
-        rem = max(0, extra_expense - lifestyle)
-        adj_needs = max(0, needs - rem)
-        reply = (
-            f"₹{extra_expense:,} പുതിയ ചിലവ് ചേർത്തു. ബഡ്ജറ്റ് റീമാപ്പ് ചെയ്തു: "
-            f"Needs ₹{adj_needs:,}, Savings ₹{savings:,}, Lifestyle ₹{adj_lifestyle:,}."
-        )
-        return {
-            "reply_ml": reply,
-            "spent_delta_inr": extra_expense,
-            "budget": {
-                "needs_expenses_inr": adj_needs,
-                "savings_investments_inr": savings,
-                "trip_lifestyle_inr": adj_lifestyle,
-                "advice": reply,
-            },
-        }
-
-    reply = (
-        f"RupeeVerse AI-യിൽ നിങ്ങൾക്ക് സാലറി 50/30/20 പ്ലാൻ, ഗോൾ സേവിങ്സ് കാൽക്കുലേറ്റർ, "
-        f"സബ്സ്ക്രിപ്ഷൻ മാനേജ്മെന്റ് എന്നിവ ഉപയോഗിക്കാം. നിലവിലെ ബഡ്ജറ്റ്: "
-        f"Needs ₹{needs:,}, Savings ₹{savings:,}, Lifestyle ₹{lifestyle:,}."
-    )
-    return {
-        "reply_ml": reply,
-        "spent_delta_inr": 0,
-        "budget": normalized,
+        "advice": advice,
     }
 
 
@@ -170,24 +103,29 @@ def salary_planner_view(request):
         return error
 
     salary = _safe_int(payload.get("salary"))
+    fixed_expenses = _safe_int(payload.get("fixed_expenses"), 0)
     if salary <= 0:
         return JsonResponse({"error": "Valid positive salary is required"}, status=400)
 
-    fallback = _split_salary_50_30_20(salary)
+    fallback = _split_dynamic_budget(salary, fixed_expenses)
 
     try:
         client = _get_gemini_client()
         if not client:
             return JsonResponse(fallback)
 
+        available = max(0, salary - min(salary, fixed_expenses))
         prompt = f"""
 You are RupeeVerse AI, an Indian personal finance assistant.
 Monthly salary: ₹{salary} INR.
-Allocate into 3 non-negative integers that sum to exactly ₹{salary}:
-- needs_expenses_inr (~50%)
-- savings_investments_inr (~30%)
-- trip_lifestyle_inr (~20%)
-Also give a concise, practical 1-2 sentence financial advice string in `advice`.
+Fixed expenses / EMIs: ₹{fixed_expenses} INR.
+Remaining balance after fixed expenses: ₹{available} INR.
+
+Split the remaining ₹{available} INR into two non-negative integers that sum to ₹{available}:
+- savings_investments_inr (50% of remaining)
+- trip_lifestyle_inr (50% of remaining)
+
+Provide a concise 1-2 sentence financial tip in `advice`.
 Return JSON only.
 """
         response = client.models.generate_content(
@@ -198,13 +136,13 @@ Return JSON only.
                 response_schema={
                     "type": "OBJECT",
                     "properties": {
-                        "needs_expenses_inr": {"type": "INTEGER"},
+                        "fixed_expenses_inr": {"type": "INTEGER"},
                         "savings_investments_inr": {"type": "INTEGER"},
                         "trip_lifestyle_inr": {"type": "INTEGER"},
                         "advice": {"type": "STRING"},
                     },
                     "required": [
-                        "needs_expenses_inr",
+                        "fixed_expenses_inr",
                         "savings_investments_inr",
                         "trip_lifestyle_inr",
                         "advice",
@@ -213,49 +151,11 @@ Return JSON only.
             ),
         )
         data = _json_gemini_response(response)
-        return JsonResponse(_normalize_budget(data, salary))
+        data["fixed_expenses_inr"] = min(salary, fixed_expenses)
+        return JsonResponse(_normalize_budget(data, salary, fixed_expenses))
     except Exception:
         logger.exception("Salary planner error")
         return JsonResponse(fallback)
-
-
-@csrf_exempt
-def voice_expense_view(request):
-    if request.method != "POST":
-        return JsonResponse({"error": "POST method required"}, status=405)
-
-    payload, error = _parse_json_body(request)
-    if error:
-        return error
-
-    text = (payload.get("text") or payload.get("transcript") or payload.get("message") or "").strip()
-    if not text:
-        return JsonResponse({"error": "Text is required"}, status=400)
-
-    amount = _extract_expense_amount(text)
-    return JsonResponse({
-        "transaction": {
-            "title": text[:60],
-            "amount": amount,
-            "category": "EXPENSE" if amount > 0 else "NOTE",
-        },
-        "fallbackXp": 20 if amount > 0 else 10,
-    })
-
-
-@csrf_exempt
-def subscription_alerts_view(request):
-    if request.method not in ("GET", "POST"):
-        return JsonResponse({"error": "Method not allowed"}, status=405)
-
-    subscriptions = [
-        {"id": 1, "name": "JioFiber Postpaid", "amount": 1178, "due": "Monthly • 6th", "paid": False},
-        {"id": 2, "name": "Disney+ Hotstar Super", "amount": 899, "due": "Monthly • 8th", "paid": False},
-    ]
-    return JsonResponse({
-        "subscriptions": subscriptions,
-        "total_monthly_inr": sum(item["amount"] for item in subscriptions),
-    })
 
 
 @csrf_exempt
@@ -273,33 +173,43 @@ def malayalam_voice_assistant(request):
     message = message.strip()
 
     salary = _safe_int(payload.get("salary"))
-    spent_this_month = _safe_int(payload.get("spent_this_month"))
+    fixed_expenses = _safe_int(payload.get("fixed_expenses"), 0)
+    spent_this_month = _safe_int(payload.get("spent_this_month"), 0)
     current_budget = payload.get("budget") or {}
-    normalized_budget = _normalize_budget(current_budget, salary)
+    normalized_budget = _normalize_budget(current_budget, salary, fixed_expenses)
 
     try:
         client = _get_gemini_client()
         if not client:
-            return JsonResponse(_fallback_malayalam_response(message, salary, normalized_budget))
+            return JsonResponse({
+                "reply_ml": (
+                    f"നിലവിലെ ബഡ്ജറ്റ്: Fixed ₹{normalized_budget['fixed_expenses_inr']:,}, "
+                    f"Savings ₹{normalized_budget['savings_investments_inr']:,}, "
+                    f"Lifestyle ₹{normalized_budget['trip_lifestyle_inr']:,}."
+                ),
+                "spent_delta_inr": 0,
+                "budget": normalized_budget,
+            })
 
         prompt = f"""
-You are RupeeVerse AI Coach, an expert Indian personal finance and app guide assistant.
+You are the RupeeVerse AI Coach, an executive assistant for RupeeVerse AI and Indian personal finance.
 
 APP KNOWLEDGE:
 {APP_KNOWLEDGE_BASE}
 
-USER CONTEXT:
+CURRENT STATE:
 - Message: {json.dumps(message, ensure_ascii=False)}
 - Monthly Salary: ₹{salary}
+- Fixed Expenses / EMIs: ₹{fixed_expenses}
 - Spent This Month: ₹{spent_this_month}
 - Current Budget: {json.dumps(normalized_budget, ensure_ascii=False)}
 
 INSTRUCTIONS:
-1. Always reply in natural, clear Malayalam (using standard terms like SIP, Mutual Fund, Nifty 50, Flexi-Cap, Emergency Fund where helpful).
-2. If the user asks any doubt about RupeeVerse AI features or how to use the app, answer clearly and accurately using APP KNOWLEDGE.
-3. If the user asks how to save more money or which SIP/investment is best, give practical, beginner-friendly Indian SIP & savings guidance tailored to their ₹{salary} income.
-4. If the user asks to remap/rebalance their budget or reports a new expense, update `needs_expenses_inr`, `savings_investments_inr`, `trip_lifestyle_inr` (summing to ₹{salary} when salary > 0) and set `spent_delta_inr` to the new expense amount (0 if no new expense).
-5. Keep `reply_ml` concise (3–5 sentences) so it sounds natural when spoken aloud.
+1. Reply in clear, natural Malayalam (using familiar English finance terms like SIP, Mutual Fund, Nifty 50, Flexi-Cap, Emergency Fund when helpful).
+2. Answer doubts about RupeeVerse AI features or navigation accurately using APP KNOWLEDGE.
+3. For goal purchase questions over N months, calculate monthly savings needed using the user's actual salary, fixed expenses, savings, and lifestyle numbers with zero extra return assumptions, and state clearly whether it fits.
+4. When the user asks to remap/move money from Savings or Lifestyle or logs a new expense, update `fixed_expenses_inr`, `savings_investments_inr`, `trip_lifestyle_inr` (all non-negative integers) and set `spent_delta_inr` for new expenses (0 otherwise).
+5. Keep `reply_ml` concise (3-5 sentences) so it speaks smoothly.
 
 Return JSON only.
 """
@@ -313,14 +223,14 @@ Return JSON only.
                     "properties": {
                         "reply_ml": {"type": "STRING"},
                         "spent_delta_inr": {"type": "INTEGER"},
-                        "needs_expenses_inr": {"type": "INTEGER"},
+                        "fixed_expenses_inr": {"type": "INTEGER"},
                         "savings_investments_inr": {"type": "INTEGER"},
                         "trip_lifestyle_inr": {"type": "INTEGER"},
                     },
                     "required": [
                         "reply_ml",
                         "spent_delta_inr",
-                        "needs_expenses_inr",
+                        "fixed_expenses_inr",
                         "savings_investments_inr",
                         "trip_lifestyle_inr",
                     ],
@@ -329,20 +239,17 @@ Return JSON only.
         )
 
         data = _json_gemini_response(response)
-        needs = _safe_int(data.get("needs_expenses_inr"), normalized_budget["needs_expenses_inr"])
-        savings = _safe_int(data.get("savings_investments_inr"), normalized_budget["savings_investments_inr"])
-        lifestyle = _safe_int(data.get("trip_lifestyle_inr"), normalized_budget["trip_lifestyle_inr"])
+        reply_ml = (data.get("reply_ml") or "").strip() or "നിങ്ങളുടെ നിർദ്ദേശം നടപ്പിലാക്കിയിട്ടുണ്ട്."
         spent_delta = _safe_int(data.get("spent_delta_inr"))
-        reply_ml = (data.get("reply_ml") or "").strip() or "നിങ്ങളുടെ ചോദ്യത്തിന് ഉത്തരം തയ്യാറാക്കിയിട്ടുണ്ട്."
-
         updated_budget = _normalize_budget(
             {
-                "needs_expenses_inr": needs,
-                "savings_investments_inr": savings,
-                "trip_lifestyle_inr": lifestyle,
+                "fixed_expenses_inr": data.get("fixed_expenses_inr"),
+                "savings_investments_inr": data.get("savings_investments_inr"),
+                "trip_lifestyle_inr": data.get("trip_lifestyle_inr"),
                 "advice": reply_ml,
             },
             salary,
+            fixed_expenses,
         )
 
         return JsonResponse({
@@ -352,4 +259,13 @@ Return JSON only.
         })
     except Exception:
         logger.exception("Malayalam AI assistant error")
-        return JsonResponse(_fallback_malayalam_response(message, salary, normalized_budget))
+        return JsonResponse({
+            "reply_ml": (
+                f"നിലവിലെ ബഡ്ജറ്റ്: Fixed ₹{normalized_budget['fixed_expenses_inr']:,}, "
+                f"Savings ₹{normalized_budget['savings_investments_inr']:,}, "
+                f"Lifestyle ₹{normalized_budget['trip_lifestyle_inr']:,}."
+            ),
+            "spent_delta_inr": 0,
+            "budget": normalized_budget,
+        })
+        
