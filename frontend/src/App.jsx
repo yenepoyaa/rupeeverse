@@ -1,130 +1,126 @@
-import React, { useState } from "react";
-
-import Mascot3D from "./components/Mascot3D";
-import VoiceTracker from "./components/VoiceTracker";
-import RoutineeSuite from "./components/RoutineeSuite";
-import GoalTracker from "./components/GoalTracker";
-
-import { formatINR, formatCompactINR } from "./utils/formatINR";
-
+import React, { useState, useEffect, useRef } from "react";
+import { Canvas, useFrame } from "@react-three/fiber";
+import { OrbitControls, Float, MeshDistortMaterial, Sphere } from "@drei";
+import * as THREE from "three";
 import {
-  Wallet,
-  TrendingUp,
-  Plane,
-  Bell,
-  Sparkles,
-  Pencil,
-  Check,
-  Plus,
-  Trash2,
+  Wallet, TrendingUp, Plane, Bell, Sparkles, Pencil, Check,
+  Plus, Trash2, LayoutDashboard, Bot, Settings, PieChart,
+  RefreshCw, Send, ShieldCheck, AlertCircle
 } from "lucide-react";
+
+// --- Three.js 3D Mascot Component ---
+function MascotMorphic() {
+  const meshRef = useRef();
+  useFrame((state) => {
+    const time = state.clock.getElapsedTime();
+    meshRef.current.rotation.x = Math.sin(time / 4) * 0.5;
+    meshRef.current.rotation.y = Math.sin(time / 3) * 0.5;
+  });
+
+  return (
+    <group>
+      <Float speed={3} rotationIntensity={1} floatIntensity={1}>
+        <mesh ref={meshRef}>
+          <Sphere args={[1.5, 64, 64]}>
+            <MeshDistortMaterial
+              color="#34d399"
+              attach="material"
+              distort={0.4}
+              speed={2}
+              roughness={0.2}
+              metalness={0.8}
+            />
+          </Sphere>
+        </mesh>
+        {/* Inner coreglow */}
+        <mesh>
+          <Sphere args={[0.5, 32, 32]}>
+            <meshBasicMaterial color="#fbbf24" wireframe />
+          </Sphere>
+        </mesh>
+      </Float>
+      <OrbitControls enableZoom={false} autoRotate autoRotateSpeed={2} />
+    </group>
+  );
+}
 
 const API_BASE_URL = "https://rupeeverse-backend.onrender.com";
 
 export default function App() {
+  const [activeTab, setActiveTab] = useState("dashboard");
   const [salaryInput, setSalaryInput] = useState("");
   const [optimizing, setOptimizing] = useState(false);
   const [aiStatus, setAiStatus] = useState("");
 
+  // Financial State
   const [budget, setBudget] = useState({
     needs_expenses_inr: 0,
     savings_investments_inr: 0,
     trip_lifestyle_inr: 0,
-    advice:
-      "Enter your monthly salary in ₹ above and click Optimize to calculate your split.",
+    advice: "നിങ്ങളുടെ പ്രതിമാസ വരുമാനം നൽകി ബഡ്ജറ്റ് ഒപ്റ്റിമൈസ് ചെയ്യുക.",
   });
 
-  const [gamification, setGamification] = useState({
-    xp: 350,
-    level: 1,
-  });
-
+  const [gamification, setGamification] = useState({ xp: 350, level: 1 });
   const [spentThisMonth, setSpentThisMonth] = useState(0);
 
   const [subscriptions, setSubscriptions] = useState([
-    {
-      id: 1,
-      name: "JioFiber Postpaid",
-      amount: 1178,
-      due: "Every month • 6th",
-      paid: false,
-    },
-    {
-      id: 2,
-      name: "Disney+ Hotstar Super",
-      amount: 899,
-      due: "Every month • 8th",
-      paid: false,
-    },
-    {
-      id: 3,
-      name: "Spotify Duo India",
-      amount: 149,
-      due: "Every month • 10th",
-      paid: false,
-    },
+    { id: 1, name: "ഉപകരണ വാടക", amount: 1178, due: "മാരിതോറും • 6", paid: false },
+    { id: 2, name: "സ്ട്രീമിംഗ്", amount: 899, due: "മാരിതോറും • 8", paid: false },
   ]);
 
-  const [editingId, setEditingId] = useState(null);
-
-  const [editDraft, setEditDraft] = useState({
-    name: "",
-    amount: "",
-    due: "",
-  });
-
-  const [newSub, setNewSub] = useState({
-    name: "",
-    amount: "",
-    due: "Monthly",
-  });
+  // AI Chat State (Malayalam Advisor)
+  const [messages, setMessages] = useState([
+    {
+      role: "assistant",
+      content: "നമസ്കാരം! ഞാൻ നിങ്ങളുടെ റുപ്പി വേഴ്സ് മലയാളം സാമ്പത്തിക ഉപദേഷ്ടാവാണ്. നിങ്ങളുടെ ബഡ്ജറ്റ്, അധികച്ചെലവുകൾ അല്ലെങ്കിൽ പണം പുനഃക്രമീകരിക്കുന്നതിനെക്കുറിച്ച് എന്തും ചോദിക്കാം."
+    }
+  ]);
+  const [inputMessage, setInputMessage] = useState("");
+  const [isAiTyping, setIsAiTyping] = useState(false);
 
   const numericSalary = Math.max(0, Number(salaryInput) || 0);
 
-  // ---------------------------------------
-  // AI SALARY ANALYSIS - RENDER BACKEND
-  // ---------------------------------------
+  // Helper Formatters
+  const formatINR = (val) => {
+    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(val);
+  };
 
+  const formatCompactINR = (val) => {
+    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', notation: 'compact', maximumFractionDigits: 1 }).format(val);
+  };
+
+  // ----------------------------------------------------
+  // AI SALARY ANALYSIS (Backend Integration)
+  // ----------------------------------------------------
   const handleAnalyzeSalary = async (customAmount) => {
-    const targetSalary =
-      typeof customAmount === "number" ? customAmount : numericSalary;
-
+    const targetSalary = typeof customAmount === "number" ? customAmount : numericSalary;
     if (!Number.isFinite(targetSalary) || targetSalary <= 0) {
-      setAiStatus("Please enter a valid monthly salary.");
+      setAiStatus("ദയവായി സാധുവായ ഒരു തുക നൽകുക.");
       return;
     }
 
     setOptimizing(true);
-    setAiStatus("Connecting to RupeeVerse AI...");
+    setAiStatus("റുപ്പി വേഴ്സ് AI മായി ബന്ധപ്പെടുന്നു...");
 
     try {
       const response = await fetch(`${API_BASE_URL}/api/analyze-salary/`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          salary: targetSalary,
-        }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ salary: targetSalary }),
       });
 
-      if (!response.ok) {
-        throw new Error(`Backend returned status ${response.status}`);
-      }
-
+      if (!response.ok) throw new Error("ബാക്ക്എൻഡ് പിശക്");
       const data = await response.json();
 
       setBudget({
         needs_expenses_inr: Number(data.needs_expenses_inr) || 0,
         savings_investments_inr: Number(data.savings_investments_inr) || 0,
         trip_lifestyle_inr: Number(data.trip_lifestyle_inr) || 0,
-        advice: data.advice || "Your salary analysis is complete.",
+        advice: data.advice || "വിശകലനം പൂർത്തിയായി.",
       });
-
-      setAiStatus("Updated via Gemini AI Advisor!");
+      setAiStatus("ജെമിനി AI ഉപയോഗിച്ച് ബഡ്ജറ്റ് പുതുക്കി!");
     } catch (error) {
-      console.error("Salary analysis API error:", error);
-
+      console.error("API Error:", error);
       const expenses = Math.round(targetSalary * 0.5);
       const savings = Math.round(targetSalary * 0.3);
       const lifestyle = targetSalary - expenses - savings;
@@ -133,690 +129,322 @@ export default function App() {
         needs_expenses_inr: expenses,
         savings_investments_inr: savings,
         trip_lifestyle_inr: lifestyle,
-        advice: `Smart 50/30/20 split for ${formatCompactINR(
-          targetSalary
-        )}: Allocate ${formatINR(savings)} towards savings and investments.`,
+        advice: `50/30/20 അടിസ്ഥാന കണക്കുകൂട്ടൽ: ${formatCompactINR(targetSalary)} രൂപയിൽ ${formatINR(savings)} നിക്ഷേപത്തിനായി മാറ്റിവെക്കുക.`,
       });
-
-      setAiStatus(
-        "Using smart INR fallback calculation. AI backend unavailable."
-      );
+      setAiStatus("ഓഫ്‌ലൈൻ കണക്കുകൂട്ടൽ ഉപയോഗിച്ചു.");
     } finally {
       setOptimizing(false);
     }
   };
 
-  // ---------------------------------------
-  // TRANSACTION HANDLING
-  // ---------------------------------------
+  // ----------------------------------------------------
+  // MALAYALM AI ADVISOR CHAT (System Instructions Applied)
+  // ----------------------------------------------------
+  const handleSendChat = async (e) => {
+    e.preventDefault();
+    if (!inputMessage.trim() || isAiTyping) return;
 
-  const handleNewTransaction = (data) => {
-    if (data?.transaction?.category === "EXPENSE") {
-      setSpentThisMonth(
-        (prev) => prev + (Number(data.transaction.amount) || 0)
-      );
-    }
+    const userText = inputMessage;
+    setInputMessage("");
+    setMessages((prev) => [...prev, { role: "user", content: userText }]);
+    setIsAiTyping(true);
 
-    if (data?.gamification) {
-      setGamification(data.gamification);
-    } else if (data?.fallbackXp) {
-      setGamification((prev) => {
-        const nextXp = prev.xp + data.fallbackXp;
-
-        return {
-          xp: nextXp,
-          level: Math.floor(nextXp / 500) + 1,
-        };
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/chat/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: userText,
+          context: {
+            current_salary: numericSalary,
+            current_budget: budget,
+            current_spending: spentThisMonth
+          }
+        }),
       });
+
+      let aiReply = "ക്ഷമിക്കണം, എനിക്ക് ഇപ്പോൾ മറുപടി നൽകാൻ സാധിക്കുന്നില്ല.";
+      if (response.ok) {
+        const data = await response.json();
+        aiReply = data.reply;
+      }
+      setMessages((prev) => [...prev, { role: "assistant", content: aiReply }]);
+    } catch (err) {
+      console.error("Chat Error:", err);
+      setMessages((prev) => [...prev, {
+        role: "assistant",
+        content: "സിസ്റ്റം തകരാർ സംഭവിച്ചു. ദയവായി അല്പം കഴിഞ്ഞ് ശ്രമിക്കുക."
+      }]);
+    } finally {
+      setIsAiTyping(false);
     }
   };
-
-  // ---------------------------------------
-  // XP SYSTEM
-  // ---------------------------------------
 
   const handleEarnXp = (amount) => {
     setGamification((prev) => {
       const nextXp = prev.xp + amount;
-
-      return {
-        xp: nextXp,
-        level: Math.floor(nextXp / 500) + 1,
-      };
+      return { xp: nextXp, level: Math.floor(nextXp / 500) + 1 };
     });
   };
 
-  // ---------------------------------------
-  // SUBSCRIPTION HANDLING
-  // ---------------------------------------
-
-  const toggleSubPaid = (sub) => {
-    const nextPaid = !sub.paid;
-    const amount = Number(sub.amount) || 0;
-
-    setSubscriptions((prev) =>
-      prev.map((item) =>
-        item.id === sub.id ? { ...item, paid: nextPaid } : item
-      )
-    );
-
-    if (nextPaid) {
-      setSpentThisMonth((prev) => prev + amount);
-      handleEarnXp(25);
-    } else {
-      setSpentThisMonth((prev) => Math.max(0, prev - amount));
-    }
-  };
-
-  const startEditSub = (sub) => {
-    setEditingId(sub.id);
-
-    setEditDraft({
-      name: sub.name,
-      amount: String(sub.amount),
-      due: sub.due,
-    });
-  };
-
-  const saveEditSub = (id) => {
-    const parsedAmount = Math.max(0, Number(editDraft.amount) || 0);
-
-    if (!editDraft.name.trim()) return;
-
-    setSubscriptions((prev) =>
-      prev.map((sub) =>
-        sub.id === id
-          ? {
-              ...sub,
-              name: editDraft.name.trim(),
-              amount: parsedAmount,
-              due: editDraft.due.trim() || "Monthly",
-            }
-          : sub
-      )
-    );
-
-    setEditingId(null);
-  };
-
-  const deleteSub = (id) => {
-    const target = subscriptions.find((sub) => sub.id === id);
-
-    if (target?.paid) {
-      setSpentThisMonth((prev) =>
-        Math.max(0, prev - (Number(target.amount) || 0))
-      );
-    }
-
-    setSubscriptions((prev) => prev.filter((sub) => sub.id !== id));
-
-    if (editingId === id) {
-      setEditingId(null);
-    }
-  };
-
-  const handleAddSub = (event) => {
-    event.preventDefault();
-
-    const amount = Math.max(0, Number(newSub.amount) || 0);
-
-    if (!newSub.name.trim() || amount <= 0) return;
-
-    setSubscriptions((prev) => [
-      ...prev,
-      {
-        id: Date.now(),
-        name: newSub.name.trim(),
-        amount,
-        due: newSub.due.trim() || "Monthly",
-        paid: false,
-      },
-    ]);
-
-    setNewSub({
-      name: "",
-      amount: "",
-      due: "Monthly",
-    });
-
-    handleEarnXp(15);
-  };
-
-  // ---------------------------------------
-  // CALCULATIONS
-  // ---------------------------------------
-
-  const totalSubs = subscriptions.reduce(
-    (sum, sub) => sum + (Number(sub.amount) || 0),
-    0
-  );
-
-  const paidSubs = subscriptions
-    .filter((sub) => sub.paid)
-    .reduce((sum, sub) => sum + (Number(sub.amount) || 0), 0);
-
+  const totalSubs = subscriptions.reduce((sum, sub) => sum + (Number(sub.amount) || 0), 0);
+  const paidSubs = subscriptions.filter((sub) => sub.paid).reduce((sum, sub) => sum + (Number(sub.amount) || 0), 0);
   const xpProgress = ((gamification.xp % 500) / 500) * 100;
 
-  // ---------------------------------------
-  // UI
-  // ---------------------------------------
-
   return (
-    <div className="app-shell">
-      <header className="glass-card top-header">
+    <div className="app-shell bg-slate-950 min-h-screen text-slate-100 font-sans pb-12">
+      {/* Top Header */}
+      <header className="glass-card top-header sticky top-0 z-50 backdrop-blur-xl bg-slate-900/80 border-b border-slate-800 p-4 flex justify-between items-center shadow-lg">
         <div>
-          <h1 className="brand-title">🪙 RupeeVerse AI</h1>
-
-          <p className="brand-sub">
-            Next-Gen Indian Wealth, Salary & Goal Command Center
-          </p>
+          <h1 className="brand-title text-2xl font-black bg-gradient-to-r from-emerald-400 to-amber-400 bg-clip-text text-transparent flex items-center gap-2">
+            🪙 RupeeVerse AI
+          </h1>
+          <p className="brand-sub text-xs text-slate-400">Next-Gen Malayalam Wealth & AI Command Center</p>
         </div>
 
-        <div className="xp-badge">
-          <span className="lvl-chip">LVL {gamification.level}</span>
-
+        {/* XP Badge */}
+        <div className="xp-badge bg-slate-950/60 border border-slate-700/50 rounded-2xl p-3 flex items-center gap-3">
+          <span className="lvl-chip bg-emerald-500/20 text-emerald-400 font-bold px-2.5 py-1 rounded-lg text-sm">
+            LVL {gamification.level}
+          </span>
           <div>
-            <div
-              style={{
-                fontSize: "0.72rem",
-                fontWeight: 800,
-                color: "#94a3b8",
-                textTransform: "uppercase",
-              }}
-            >
-              Rupee Master XP
-            </div>
-
-            <div
-              style={{
-                fontWeight: 800,
-                fontSize: "0.95rem",
-                color: "#fbbf24",
-              }}
-            >
-              {gamification.xp} / {gamification.level * 500} XP 🔥
-            </div>
-
-            <div className="xp-bar-track">
-              <div
-                className="xp-bar-fill"
-                style={{
-                  width: `${xpProgress}%`,
-                }}
-              />
+            <div className="text-[10px] font-bold text-slate-400 uppercase">Rupee Master XP</div>
+            <div className="font-black text-sm text-amber-400">{gamification.xp} / {gamification.level * 500} XP</div>
+            <div className="w-24 bg-slate-800 h-1.5 rounded-full mt-1 overflow-hidden">
+              <div className="bg-gradient-to-r from-emerald-400 to-amber-400 h-full transition-all duration-300" style={{ width: `${xpProgress}%` }} />
             </div>
           </div>
         </div>
       </header>
 
-      <div className="dashboard-grid">
-        {/* LEFT COLUMN */}
-
-        <div className="stack-col">
-          <Mascot3D level={gamification.level} />
-
-          <RoutineeSuite
-            monthlyNeedsBudget={budget.needs_expenses_inr}
-            spentThisMonth={spentThisMonth}
-            onEarnXp={handleEarnXp}
-            onTransactionAdded={handleNewTransaction}
-          />
-
-          {/* SUBSCRIPTIONS */}
-
-          <div className="glass-card">
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                flexWrap: "wrap",
-                gap: "0.5rem",
-              }}
+      {/* Navigation Tabs */}
+      <nav className="flex justify-center gap-2 my-6 px-4 flex-wrap">
+        {[
+          { id: "dashboard", label: "ഡാഷ്‌ബോർഡ്", icon: LayoutDashboard },
+          { id: "analysis", label: "ബഡ്ജറ്റ് അനലൈസർ", icon: PieChart },
+          { id: "ai-advisor", label: "AI ഉപദേഷ്ടാവ്", icon: Bot },
+          { id: "settings", label: "ക്രമീകരണങ്ങൾ", icon: Settings },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex items-center gap-2 px-6 py-3 rounded-full font-bold text-sm transition-all duration-300 ${
+                isActive
+                  ? "bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-lg shadow-emerald-500/25 scale-105"
+                  : "bg-slate-900 border border-slate-800 text-slate-400 hover:bg-slate-800 hover:text-white"
+              }`}
             >
-              <h2
-                style={{
-                  fontSize: "1.15rem",
-                  fontWeight: 800,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "0.5rem",
-                }}
-              >
-                <Bell size={19} color="#fb7185" />
-                Subscriptions (₹)
-              </h2>
+              <Icon size={18} />
+              {tab.label}
+            </button>
+          );
+        })}
+      </nav>
 
-              <span
-                style={{
-                  fontSize: "0.78rem",
-                  color: "#34d399",
-                  fontWeight: 700,
-                }}
-              >
-                Paid {formatINR(paidSubs)} / {formatINR(totalSubs)}
-              </span>
+      {/* Tab Content Container */}
+      <main className="max-w-7xl mx-auto px-4 mt-6">
+        {/* TAB 1: DASHBOARD */}
+        {activeTab === "dashboard" && (
+          <div className="space-y-6 animate-fadeIn">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center bg-slate-900/40 p-6 rounded-3xl border border-slate-800">
+              <div>
+                <h2 className="text-3xl font-black mb-4">നിങ്ങളുടെ സാമ്പത്തിക അവലോകനം</h2>
+                <p className="text-slate-400 mb-6">
+                  നിങ്ങളുടെ പ്രതിമാസ ചെലവുകൾ, സബ്‌സ്‌ക്രിപ്ഷനുകൾ, ലക്ഷ്യങ്ങൾ എന്നിവ ഒരൊറ്റ സ്ഥലത്ത് നിരീക്ഷിക്കുക.
+                </p>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="bg-slate-950/60 p-4 rounded-2xl border border-slate-800">
+                    <span className="text-slate-400 text-xs block mb-1">ഈ മാസത്തെ ചെലവ്</span>
+                    <span className="text-xl font-bold text-rose-400">{formatINR(spentThisMonth)}</span>
+                  </div>
+                  <div className="bg-slate-950/60 p-4 rounded-2xl border border-slate-800">
+                    <span className="text-slate-400 text-xs block mb-1">ആകെ സബ്‌സ്‌ക്രിപ്ഷൻ</span>
+                    <span className="text-xl font-bold text-emerald-400">{formatINR(paidSubs)}</span>
+                  </div>
+                </div>
+              </div>
+              <div className="h-80 w-full relative">
+                <Canvas camera={{ position: [0, 0, 5], fov: 50 }}>
+                  <ambientLight intensity={0.5} />
+                  <directionalLight position={[10, 10, 5]} intensity={1} />
+                  <MascotMorphic />
+                </Canvas>
+              </div>
             </div>
 
-            <div className="list-stack">
-              {subscriptions.map((sub) => (
-                <div
-                  key={sub.id}
-                  className="interactive-row"
-                  style={{
-                    opacity: sub.paid ? 0.72 : 1,
-                  }}
-                >
-                  {editingId === sub.id ? (
-                    <div
-                      style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "0.45rem",
-                        width: "100%",
-                      }}
-                    >
-                      <input
-                        type="text"
-                        value={editDraft.name}
-                        onChange={(event) =>
-                          setEditDraft((draft) => ({
-                            ...draft,
-                            name: event.target.value,
-                          }))
-                        }
-                        className="premium-input"
-                        style={{
-                          padding: "0.45rem 0.65rem",
-                          fontSize: "0.88rem",
-                        }}
-                      />
-
-                      <div
-                        style={{
-                          display: "flex",
-                          flexWrap: "wrap",
-                          gap: "0.45rem",
-                        }}
-                      >
-                        <input
-                          type="number"
-                          value={editDraft.amount}
-                          onChange={(event) =>
-                            setEditDraft((draft) => ({
-                              ...draft,
-                              amount: event.target.value,
-                            }))
-                          }
-                          className="premium-input"
-                          style={{
-                            padding: "0.45rem 0.65rem",
-                            fontSize: "0.88rem",
-                            flex: "0 1 110px",
-                          }}
-                        />
-
-                        <input
-                          type="text"
-                          value={editDraft.due}
-                          onChange={(event) =>
-                            setEditDraft((draft) => ({
-                              ...draft,
-                              due: event.target.value,
-                            }))
-                          }
-                          className="premium-input"
-                          style={{
-                            padding: "0.45rem 0.65rem",
-                            fontSize: "0.85rem",
-                          }}
-                        />
-
-                        <button
-                          type="button"
-                          onClick={() => saveEditSub(sub.id)}
-                          className="btn-premium"
-                          style={{
-                            padding: "0.45rem 0.75rem",
-                            fontSize: "0.82rem",
-                          }}
-                        >
-                          <Check size={15} />
-                          Save
-                        </button>
-                      </div>
+            {/* Subscriptions Section */}
+            <div className="bg-slate-900/60 p-6 rounded-3xl border border-slate-800">
+              <h3 className="text-xl font-bold mb-4 flex items-center gap-2">
+                <Bell className="text-rose-400" size={20} /> സബ്‌സ്‌ക്രിപ്ഷനുകൾ
+              </h3>
+              <div className="space-y-3">
+                {subscriptions.map((sub) => (
+                  <div key={sub.id} className="flex justify-between items-center bg-slate-950/40 p-4 rounded-2xl border border-slate-800">
+                    <div>
+                      <span className="block font-bold">{sub.name}</span>
+                      <span className="text-xs text-slate-400">{sub.due}</span>
                     </div>
-                  ) : (
-                    <>
-                      <label
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "0.65rem",
-                          cursor: "pointer",
-                          flex: "1 1 160px",
-                          minWidth: 0,
+                    <div className="flex items-center gap-4">
+                      <span className="font-bold">{formatINR(sub.amount)}</span>
+                      <input
+                        type="checkbox"
+                        checked={sub.paid}
+                        onChange={() => {
+                          const nextPaid = !sub.paid;
+                          setSubscriptions(subscriptions.map(s => s.id === sub.id ? { ...s, paid: nextPaid } : s));
+                          if (nextPaid) {
+                            setSpentThisMonth(prev => prev + sub.amount);
+                            handleEarnXp(25);
+                          }
                         }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={sub.paid}
-                          onChange={() => toggleSubPaid(sub)}
-                          style={{
-                            width: "18px",
-                            height: "18px",
-                            accentColor: "#10b981",
-                            cursor: "pointer",
-                            flexShrink: 0,
-                          }}
-                        />
+                        className="w-6 h-6Accent-emerald-500 rounded"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
 
-                        <div style={{ minWidth: 0 }}>
-                          <div
-                            style={{
-                              fontWeight: 700,
-                              textDecoration: sub.paid
-                                ? "line-through"
-                                : "none",
-                              overflowWrap: "anywhere",
-                            }}
-                          >
-                            {sub.name}
-                          </div>
+        {/* TAB 2: BUDGET ANALYSIS */}
+        {activeTab === "analysis" && (
+          <div className="max-w-2xl mx-auto bg-slate-900/60 p-8 rounded-3xl border border-slate-800 animate-fadeIn space-y-6">
+            <h2 className="text-2xl font-black text-center mb-6">AI പ്രതിമാസ വരുമാന ബഡ്ജറ്റ് പ്ലാനർ</h2>
+            <div className="flex gap-4">
+              <input
+                type="number"
+                value={salaryInput}
+                onChange={(e) => setSalaryInput(e.target.value)}
+                placeholder="പ്രതിമാസ വരുമാനം (₹) നൽകുക"
+                className="flex-1 bg-slate-950 border border-slate-700 rounded-2xl px-4 py-3 text-white focus:outline-none focus:border-emerald-500"
+              />
+              <button
+                disabled={optimizing || numericSalary <= 0}
+                onClick={() => handleAnalyzeSalary()}
+                className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold px-6 py-3 rounded-2xl transition disabled:opacity-50"
+              >
+                {optimizing ? "വിശകലനം ചെയ്യുന്നു..." : "ഒപ്റ്റിമൈസ് ചെയ്യുക"}
+              </button>
+            </div>
 
-                          <span
-                            style={{
-                              fontSize: "0.76rem",
-                              color: sub.paid ? "#34d399" : "#fda4af",
-                              fontWeight: 600,
-                            }}
-                          >
-                            {sub.paid ? "Paid • Counted in expenses" : sub.due}
-                          </span>
-                        </div>
-                      </label>
+            {/* Budget Breakdown Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800">
+                <span className="block text-xs text-slate-400 mb-1">അവശ്യ ചെലവുകൾ</span>
+                <span className="text-lg font-bold text-rose-400">{formatINR(budget.needs_expenses_inr)}</span>
+              </div>
+              <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800">
+                <span className="block text-xs text-slate-400 mb-1">സേവിങ്സ് / നിക്ഷേപം</span>
+                <span className="text-lg font-bold text-emerald-400">{formatINR(budget.savings_investments_inr)}</span>
+              </div>
+              <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800">
+                <span className="block text-xs text-slate-400 mb-1">യാത്ര / വിനോദം</span>
+                <span className="text-lg font-bold text-amber-400">{formatINR(budget.trip_lifestyle_inr)}</span>
+              </div>
+            </div>
 
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "0.45rem",
-                          flexShrink: 0,
-                        }}
-                      >
-                        <span
-                          style={{
-                            fontFamily: "'Space Grotesk', sans-serif",
-                            fontWeight: 700,
-                            fontSize: "1rem",
-                          }}
-                        >
-                          {formatINR(sub.amount)}
-                        </span>
+            <div className="bg-emerald-950/20 border border-emerald-500/30 p-4 rounded-2xl text-emerald-200">
+              <span className="font-bold block mb-1">💡 AI ഉപദേശം:</span>
+              {budget.advice}
+            </div>
 
-                        <button
-                          type="button"
-                          onClick={() => startEditSub(sub)}
-                          className="preset-pill"
-                          style={{
-                            padding: "0.35rem 0.55rem",
-                          }}
-                          title="Edit subscription"
-                        >
-                          <Pencil size={13} />
-                        </button>
+            {aiStatus && <div className="text-center text-sm text-slate-400">{aiStatus}</div>}
+          </div>
+        )}
 
-                        <button
-                          type="button"
-                          onClick={() => deleteSub(sub.id)}
-                          className="preset-pill"
-                          style={{
-                            padding: "0.35rem 0.55rem",
-                            color: "#fda4af",
-                            borderColor: "rgba(244, 63, 94, 0.35)",
-                          }}
-                          title="Delete subscription"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    </>
-                  )}
+        {/* TAB 3: AI ADVISOR */}
+        {activeTab === "ai-advisor" && (
+          <div className="max-w-4xl mx-auto h-[600px] bg-slate-900/60 rounded-3xl border border-slate-800 flex flex-col overflow-hidden animate-fadeIn">
+            {/* Header */}
+            <div className="p-4 bg-slate-900 border-b border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-gradient-to-tr from-emerald-500 to-teal-400 rounded-full flex items-center justify-center">
+                  <Bot size={22} className="text-white" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-white">റുപ്പി വേഴ്സ് മലയാളം AI</h3>
+                  <span className="text-xs text-emerald-400 flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" /> എപ്പോഴും ഓൺലൈൻ
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Chat Messages Area */}
+            <div className="flex-1 p-6 overflow-y-auto space-y-4">
+              {messages.map((msg, index) => (
+                <div
+                  key={index}
+                  className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+                >
+                  <div
+                    className={`max-w-[80%] p-4 rounded-2xl text-sm leading-relaxed ${
+                      msg.role === "user"
+                        ? "bg-emerald-500 text-white rounded-tr-none"
+                        : "bg-slate-800 border border-slate-700 text-slate-200 rounded-tl-none"
+                    }`}
+                  >
+                    {msg.content}
+                  </div>
                 </div>
               ))}
-
-              {subscriptions.length === 0 && (
-                <p
-                  style={{
-                    fontSize: "0.84rem",
-                    color: "#94a3b8",
-                    textAlign: "center",
-                    padding: "0.5rem 0",
-                  }}
-                >
-                  No subscriptions added yet. Add one below!
-                </p>
+              {isAiTyping && (
+                <div className="flex justify-start">
+                  <div className="bg-slate-800 px-4 py-3 rounded-2xl rounded-tl-none text-slate-400 text-sm flex items-center gap-2">
+                    <RefreshCw size={14} className="animate-spin text-emerald-400" />
+                    AI ചിന്തിക്കുന്നു...
+                  </div>
+                </div>
               )}
             </div>
 
-            <form
-              onSubmit={handleAddSub}
-              className="salary-row"
-              style={{ marginTop: "0.9rem" }}
-            >
+            {/* Input Form */}
+            <form onSubmit={handleSendChat} className="p-4 bg-slate-900 border-t border-slate-800 flex gap-2">
               <input
                 type="text"
-                value={newSub.name}
-                onChange={(event) =>
-                  setNewSub((sub) => ({
-                    ...sub,
-                    name: event.target.value,
-                  }))
-                }
-                placeholder="New bill/sub..."
-                className="premium-input"
-                style={{
-                  padding: "0.5rem 0.7rem",
-                  fontSize: "0.85rem",
-                }}
+                value={inputMessage}
+                onChange={(e) => setInputMessage(e.target.value)}
+                placeholder="ഉദാഹരണത്തിന്: എനിക്ക് 3000 രൂപ അധികച്ചെലവ് വന്നു, ബഡ്ജറ്റ് എങ്ങനെ മാറ്റാം? (മലയാളത്തിൽ ചോദിക്കുക)"
+                className="flex-1 bg-slate-950 border border-slate-700 rounded-2xl px-4 py-3 text-white focus:outline-none focus:border-emerald-500"
               />
-
-              <input
-                type="number"
-                min="1"
-                value={newSub.amount}
-                onChange={(event) =>
-                  setNewSub((sub) => ({
-                    ...sub,
-                    amount: event.target.value,
-                  }))
-                }
-                placeholder="₹"
-                className="premium-input"
-                style={{
-                  padding: "0.5rem 0.7rem",
-                  fontSize: "0.85rem",
-                  flex: "0 1 85px",
-                }}
-              />
-
               <button
                 type="submit"
-                className="btn-premium"
-                style={{
-                  padding: "0.5rem 0.8rem",
-                  fontSize: "0.82rem",
-                }}
+                disabled={isAiTyping || !inputMessage.trim()}
+                className="bg-emerald-500 hover:bg-emerald-600 text-white p-3 rounded-2xl transition disabled:opacity-50 flex items-center justify-center"
               >
-                <Plus size={15} />
-                Add
+                <Send size={20} />
               </button>
             </form>
           </div>
-        </div>
+        )}
 
-        {/* RIGHT COLUMN */}
-
-        <div className="stack-col">
-          <GoalTracker onEarnXp={handleEarnXp} onRecordGoalTx={() => {}} />
-
-          {/* SALARY ALLOCATOR */}
-
-          <div className="glass-card">
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                flexWrap: "wrap",
-                gap: "0.5rem",
-              }}
-            >
-              <h2
-                style={{
-                  fontSize: "1.3rem",
-                  fontWeight: 800,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "0.5rem",
-                }}
-              >
-                <Sparkles size={20} color="#34d399" />
-                Monthly Salary AI Allocator
-              </h2>
-
-              <span
-                style={{
-                  fontSize: "0.82rem",
-                  color: "#34d399",
-                  fontWeight: 700,
-                }}
-              >
-                Formatted in Lakhs & Crores (en-IN)
-              </span>
-            </div>
-
-            <div className="salary-row">
-              <input
-                type="number"
-                min="0"
-                value={salaryInput}
-                onChange={(event) =>
-                  setSalaryInput(event.target.value.replace(/^0+(?=\d)/, ""))
-                }
-                className="premium-input"
-                placeholder="Enter monthly salary in ₹"
-              />
-
-              <button
-                type="button"
-                disabled={optimizing || numericSalary <= 0}
-                onClick={() => handleAnalyzeSalary()}
-                className="btn-premium"
-              >
-                {optimizing
-                  ? "Optimizing..."
-                  : `Optimize ${formatCompactINR(numericSalary)} ✨`}
-              </button>
-            </div>
-
-            <div className="preset-row">
-              {[
-                { label: "₹50,000", val: 50000 },
-                { label: "₹1.2 Lakhs", val: 120000 },
-                { label: "₹2.5 Lakhs", val: 250000 },
-                { label: "₹12 Lakhs", val: 1200000 },
-              ].map((preset) => (
-                <button
-                  key={preset.val}
-                  type="button"
-                  className="preset-pill"
-                  onClick={() => {
-                    setSalaryInput(String(preset.val));
-                    handleAnalyzeSalary(preset.val);
-                  }}
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-
-            {/* BUDGET METRICS */}
-
-            <div className="metrics-grid">
-              <div className="metric-box">
-                <div
-                  className="metric-label"
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "0.35rem",
-                  }}
-                >
-                  <Wallet size={14} color="#fb7185" />
-                  Needs & Expenses
+        {/* TAB 4: SETTINGS */}
+        {activeTab === "settings" && (
+          <div className="max-w-2xl mx-auto bg-slate-900/60 p-8 rounded-3xl border border-slate-800 animate-fadeIn space-y-6">
+            <h2 className="text-2xl font-black mb-6">ക്രമീകരണങ്ങൾ</h2>
+            <div className="space-y-4">
+              <div className="flex items-center justify-between bg-slate-950 p-4 rounded-2xl border border-slate-800">
+                <div>
+                  <span className="block font-bold">ഡാറ്റാ സുരക്ഷാ പരിശോധന</span>
+                  <span className="text-xs text-slate-400">നിങ്ങളുടെ വിവരങ്ങൾ എൻക്രിപ്റ്റ് ചെയ്തിരിക്കുന്നു</span>
                 </div>
-
-                <div className="metric-val" style={{ color: "#fda4af" }}>
-                  {formatINR(budget.needs_expenses_inr)}
-                </div>
+                <ShieldCheck className="text-emerald-400" size={24} />
               </div>
-
-              <div className="metric-box">
-                <div
-                  className="metric-label"
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "0.35rem",
-                  }}
-                >
-                  <TrendingUp size={14} color="#34d399" />
-                  Savings / SIP
+              <div className="flex items-center justify-between bg-slate-950 p-4 rounded-2xl border border-slate-800">
+                <div>
+                  <span className="block font-bold">AI മോഡൽ</span>
+                  <span className="text-xs text-slate-400">Gemini 1.5 Flash (മലയാളം കസ്റ്റമൈസ്ഡ്)</span>
                 </div>
-
-                <div className="metric-val" style={{ color: "#6ee7b7" }}>
-                  {formatINR(budget.savings_investments_inr)}
-                </div>
-              </div>
-
-              <div className="metric-box">
-                <div
-                  className="metric-label"
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "0.35rem",
-                  }}
-                >
-                  <Plane size={14} color="#fbbf24" />
-                  Trip & Lifestyle
-                </div>
-
-                <div className="metric-val" style={{ color: "#fde68a" }}>
-                  {formatINR(budget.trip_lifestyle_inr)}
-                </div>
+                <AlertCircle className="text-amber-400" size={24} />
               </div>
             </div>
-
-            <div className="insight-banner">
-              <strong>💡 Gemini Advisor:</strong> {budget.advice}
-            </div>
-
-            {aiStatus && <div className="toast-status">{aiStatus}</div>}
           </div>
-
-          {/* VOICE TRACKER */}
-
-          <VoiceTracker
-            salary={numericSalary}
-            budget={budget}
-            spentThisMonth={spentThisMonth}
-            onBudgetRemapped={(nextBudget) => setBudget(nextBudget)}
-            onTransactionAdded={handleNewTransaction}
-          />
-        </div>
-      </div>
+        )}
+      </main>
     </div>
   );
 }
