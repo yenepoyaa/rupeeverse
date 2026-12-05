@@ -150,7 +150,7 @@ export default function App() {
   const [dailySpentToday, setDailySpentToday] = useState(0);
   const [dailyExpenseInput, setDailyExpenseInput] = useState("");
 
-  // Goal Planner State (Working Calendar + Monthly Checkmarks -> Lifestyle Pool)
+  // Goal Planner State (Working Calendar + Monthly Checkmarks -> Deducts from Lifestyle Pool)
   const todayIso = new Date().toISOString().slice(0, 10);
   const [goalTitle, setGoalTitle] = useState("");
   const [goalTargetAmount, setGoalTargetAmount] = useState("");
@@ -282,44 +282,59 @@ export default function App() {
     handleEarnXp(30);
   };
 
-  // Ticking a monthly goal chip deducts monthlySave from Lifestyle Pool
+  // Ticking a monthly goal checkbox automatically deducts monthlySave from Lifestyle Pool
   const handleToggleMonthCheck = (goalId, monthIndex) => {
-    let deltaLifestyle = 0;
-    let earnedXp = false;
+    const targetGoal = savedGoals.find((g) => g.id === goalId);
+    if (!targetGoal) return;
+
+    const targetCheck = targetGoal.checks.find((c) => c.monthIndex === monthIndex);
+    if (!targetCheck) return;
+
+    const willComplete = !targetCheck.completed;
+    const amount = targetGoal.monthlySave;
 
     setSavedGoals((prev) =>
-      prev.map((goal) => {
-        if (goal.id !== goalId) return goal;
-        const nextChecks = goal.checks.map((c) => {
-          if (c.monthIndex !== monthIndex) return c;
-          const nextDone = !c.completed;
-          if (nextDone) {
-            deltaLifestyle -= goal.monthlySave;
-            earnedXp = true;
-          } else {
-            deltaLifestyle += goal.monthlySave;
-          }
-          return { ...c, completed: nextDone };
-        });
-        return { ...goal, checks: nextChecks };
-      })
+      prev.map((goal) =>
+        goal.id !== goalId
+          ? goal
+          : {
+              ...goal,
+              checks: goal.checks.map((c) =>
+                c.monthIndex === monthIndex ? { ...c, completed: willComplete } : c
+              ),
+            }
+      )
     );
 
-    if (deltaLifestyle !== 0) {
+    if (willComplete) {
       setBudget((prev) => ({
         ...prev,
-        trip_lifestyle_inr: Math.max(0, prev.trip_lifestyle_inr + deltaLifestyle),
+        trip_lifestyle_inr: Math.max(0, prev.trip_lifestyle_inr - amount),
       }));
-      if (deltaLifestyle < 0) {
-        setSpentThisMonth((prev) => prev + Math.abs(deltaLifestyle));
-      } else {
-        setSpentThisMonth((prev) => Math.max(0, prev - deltaLifestyle));
-      }
+      setSpentThisMonth((prev) => prev + amount);
+      handleEarnXp(25);
+    } else {
+      setBudget((prev) => ({
+        ...prev,
+        trip_lifestyle_inr: prev.trip_lifestyle_inr + amount,
+      }));
+      setSpentThisMonth((prev) => Math.max(0, prev - amount));
     }
-    if (earnedXp) handleEarnXp(25);
   };
 
   const handleRemoveGoalPlan = (id) => {
+    const targetGoal = savedGoals.find((g) => g.id === id);
+    if (targetGoal) {
+      const tickedMonths = targetGoal.checks.filter((c) => c.completed).length;
+      if (tickedMonths > 0) {
+        const refund = tickedMonths * targetGoal.monthlySave;
+        setBudget((prev) => ({
+          ...prev,
+          trip_lifestyle_inr: prev.trip_lifestyle_inr + refund,
+        }));
+        setSpentThisMonth((prev) => Math.max(0, prev - refund));
+      }
+    }
     setSavedGoals((prev) => prev.filter((item) => item.id !== id));
   };
 
