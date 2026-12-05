@@ -74,16 +74,12 @@ function FinanceSculpture3D() {
           ₹
         </Text>
       </Float>
-      <mesh ref={outerRingRef}>
-        <Torus args={[1.95, 0.03, 16, 80]}>
-          <meshStandardMaterial color="#fbbf24" emissive="#d97706" emissiveIntensity={0.7} />
-        </mesh>
-      </mesh>
-      <mesh ref={innerRingRef}>
-        <Torus args={[1.48, 0.025, 16, 80]}>
-          <meshStandardMaterial color="#22d3ee" emissive="#0891b2" emissiveIntensity={0.7} />
-        </Torus>
-      </mesh>
+      <Torus ref={outerRingRef} args={[1.95, 0.03, 16, 80]}>
+        <meshStandardMaterial color="#fbbf24" emissive="#d97706" emissiveIntensity={0.7} />
+      </Torus>
+      <Torus ref={innerRingRef} args={[1.48, 0.025, 16, 80]}>
+        <meshStandardMaterial color="#22d3ee" emissive="#0891b2" emissiveIntensity={0.7} />
+      </Torus>
       <OrbitControls enableZoom={false} enablePan={false} />
     </group>
   );
@@ -282,7 +278,7 @@ export default function App() {
     handleEarnXp(30);
   };
 
-  // Ticking a monthly goal chip deducts monthlySave directly from Lifestyle Pool
+  // Ticking/Unticking updates Lifestyle Pool automatically
   const handleToggleMonthCheck = (goalId, monthIndex) => {
     const targetGoal = savedGoals.find((g) => g.id === goalId);
     if (!targetGoal) return;
