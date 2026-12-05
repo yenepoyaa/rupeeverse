@@ -141,7 +141,7 @@ export default function App() {
   const [gamification, setGamification] = useState({ xp: 400, level: 1 });
   const [spentThisMonth, setSpentThisMonth] = useState(0);
 
-  // Daily Spend State (Lifestyle Pool only)
+  // Daily Spend State (Lifestyle Pool exclusively)
   const [dailySpentToday, setDailySpentToday] = useState(0);
   const [dailyExpenseInput, setDailyExpenseInput] = useState("");
 
@@ -269,7 +269,6 @@ export default function App() {
     handleEarnXp(30);
   };
 
-  // Ticking/Unticking updates Lifestyle Pool automatically
   const handleToggleMonthCheck = (goalId, monthIndex) => {
     const targetGoal = savedGoals.find((g) => g.id === goalId);
     if (!targetGoal) return;
@@ -598,14 +597,27 @@ export default function App() {
               </span>
             </div>
 
-            <div className="stat-tile" style={{ marginTop: "0.5rem" }}>
-              <div className="stat-label">Active Pool • Lifestyle</div>
-              <div className="stat-value" style={{ color: "#fbbf24" }}>
+            <div
+              style={{
+                background: "rgba(34, 211, 238, 0.15)",
+                border: "1px solid rgba(34, 211, 238, 0.4)",
+                borderRadius: "14px",
+                padding: "0.875rem 1rem",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                margin: "0.5rem 0 1rem 0",
+              }}
+            >
+              <span style={{ color: "#f8fafc", fontWeight: 800, fontSize: "0.95rem" }}>
+                Active Pool: Lifestyle Only
+              </span>
+              <span style={{ color: "#fbbf24", fontWeight: 900, fontSize: "1.1rem" }}>
                 {formatINR(budget.trip_lifestyle_inr)}
-              </div>
+              </span>
             </div>
 
-            <form onSubmit={handleLogDailySpend} className="input-group">
+            <form onSubmit={handleLogDailySpend} className="input-group" style={{ marginTop: 0 }}>
               <input
                 type="number"
                 value={dailyExpenseInput}
