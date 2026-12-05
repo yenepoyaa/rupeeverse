@@ -1,11 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import {
-  Mic,
-  Square,
-  Send,
-  Volume2,
-  Sparkles,
-} from "lucide-react";
+import { Mic, Square, Send, Volume2, Bot } from "lucide-react";
 
 const API_BASE_URL = "https://rupeeverse-backend.onrender.com";
 
@@ -17,41 +11,33 @@ export default function VoiceTracker({
   onTransactionAdded,
 }) {
   const [transcript, setTranscript] = useState("");
-
   const [aiReply, setAiReply] = useState(
-    "നമസ്കാരം! നിങ്ങളുടെ അധിക ചിലവുകളോ സാമ്പത്തിക ചോദ്യങ്ങളോ മലയാളത്തിൽ പറയൂ അല്ലെങ്കിൽ ടൈപ്പ് ചെയ്ത് അയക്കൂ."
+    "നമസ്കാരം! നിങ്ങളുടെ അധിക ചിലവുകളോ സാമ്പത്തിക ചോദ്യങ്ങളോ മലയാളത്തിൽ പറയൂ അല്ലെങ്കിൽ ടൈപ്പ് ചെയ്ത് അയക്കൂ. ഞാൻ ബഡ്ജറ്റ് റീമാപ്പ് ചെയ്ത് സഹായിക്കാം."
   );
-
   const [listening, setListening] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const recognitionRef = useRef(null);
   const mountedRef = useRef(true);
 
-  // Cleanup when component is removed.
   useEffect(() => {
     mountedRef.current = true;
-
     return () => {
       mountedRef.current = false;
-
       if (recognitionRef.current) {
         try {
           recognitionRef.current.abort();
-        } catch (error) {
-          console.warn("Recognition cleanup:", error);
+        } catch (err) {
+          console.warn(err);
         }
-
         recognitionRef.current = null;
       }
-
       if ("speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }
     };
   }, []);
 
-  // Malayalam text-to-speech.
   const speakMalayalam = (text) => {
     if (
       !text ||
@@ -63,301 +49,180 @@ export default function VoiceTracker({
     }
 
     window.speechSynthesis.cancel();
-
     const utterance = new SpeechSynthesisUtterance(text);
-
     utterance.lang = "ml-IN";
-    utterance.rate = 0.9;
-    utterance.pitch = 1;
+    utterance.rate = 0.92;
 
     const voices = window.speechSynthesis.getVoices();
-
-    const malayalamVoice = voices.find((voice) =>
-      voice.lang?.toLowerCase().startsWith("ml")
-    );
-
-    if (malayalamVoice) {
-      utterance.voice = malayalamVoice;
-    }
+    const mlVoice = voices.find((v) => v.lang?.toLowerCase().startsWith("ml"));
+    if (mlVoice) utterance.voice = mlVoice;
 
     window.speechSynthesis.speak(utterance);
   };
 
-  // Start or stop microphone.
   const toggleListening = () => {
     if (loading) return;
 
     const SpeechRecognition =
-      window.SpeechRecognition ||
-      window.webkitSpeechRecognition;
+      window.SpeechRecognition || window.webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-      setAiReply(
-        "ഈ ബ്രൗസറിൽ വോയിസ് റെക്കഗ്നിഷൻ ലഭ്യമല്ല. മലയാളത്തിൽ ടൈപ്പ് ചെയ്ത് അയക്കൂ."
-      );
+      setAiReply("ഈ ബ്രൗസറിൽ വോയിസ് റെക്കഗ്നിഷൻ ലഭ്യമല്ല. താഴെ ടൈപ്പ് ചെയ്ത് അയക്കൂ.");
       return;
     }
 
-    // Stop existing recognition.
     if (listening && recognitionRef.current) {
       try {
         recognitionRef.current.stop();
-      } catch (error) {
-        console.error("Microphone stop error:", error);
+      } catch (err) {
         setListening(false);
       }
-
       return;
     }
 
     try {
       const recognition = new SpeechRecognition();
-
       recognition.lang = "ml-IN";
       recognition.interimResults = true;
       recognition.continuous = false;
       recognition.maxAlternatives = 1;
 
       recognition.onstart = () => {
-        if (mountedRef.current) {
-          setListening(true);
-        }
+        if (mountedRef.current) setListening(true);
       };
 
       recognition.onresult = (event) => {
-        let combinedText = "";
-
+        let combined = "";
         for (let i = 0; i < event.results.length; i++) {
-          combinedText += event.results[i][0].transcript;
+          combined += event.results[i][0].transcript;
         }
-
-        if (mountedRef.current) {
-          setTranscript(combinedText);
-        }
+        if (mountedRef.current) setTranscript(combined);
       };
 
       recognition.onerror = (event) => {
-        console.error("Speech recognition error:", event.error);
-
         if (!mountedRef.current) return;
-
         setListening(false);
-
-        const messages = {
-          "not-allowed":
-            "മൈക്രോഫോൺ ഉപയോഗിക്കാൻ ബ്രൗസറിൽ അനുമതി നൽകുക.",
-
-          "no-speech":
-            "ശബ്ദം കണ്ടെത്താനായില്ല. വീണ്ടും സംസാരിക്കൂ.",
-
-          "audio-capture":
-            "മൈക്രോഫോൺ കണ്ടെത്താനായില്ല. നിങ്ങളുടെ മൈക്രോഫോൺ പരിശോധിക്കുക.",
-
-          network:
-            "വോയിസ് റെക്കഗ്നിഷൻ നെറ്റ്‌വർക്ക് പ്രശ്നം. വീണ്ടും ശ്രമിക്കൂ.",
+        const errorMap = {
+          "not-allowed": "മൈക്രോഫോൺ ഉപയോഗിക്കാൻ ബ്രൗസറിൽ അനുമതി നൽകുക.",
+          "no-speech": "ശബ്ദം വ്യക്തമായില്ല. വീണ്ടും സംസാരിക്കൂ.",
+          "audio-capture": "മൈക്രോഫോൺ കണ്ടെത്താനായില്ല.",
         };
-
-        if (messages[event.error]) {
-          setAiReply(messages[event.error]);
-        }
+        if (errorMap[event.error]) setAiReply(errorMap[event.error]);
       };
 
       recognition.onend = () => {
-        if (mountedRef.current) {
-          setListening(false);
-        }
-
+        if (mountedRef.current) setListening(false);
         recognitionRef.current = null;
       };
 
       recognitionRef.current = recognition;
-
       recognition.start();
-    } catch (error) {
-      console.error("Microphone error:", error);
-
+    } catch (err) {
       setListening(false);
-      recognitionRef.current = null;
-
-      setAiReply(
-        "മൈക്രോഫോൺ ആരംഭിക്കാൻ കഴിഞ്ഞില്ല. വീണ്ടും ശ്രമിക്കൂ."
-      );
+      setAiReply("മൈക്രോഫോൺ ആരംഭിക്കാൻ കഴിഞ്ഞില്ല. വീണ്ടും ശ്രമിക്കൂ.");
     }
   };
 
-  // Send message to Django backend.
-  const handleAskAssistant = async (event) => {
-    event.preventDefault();
-
+  const handleAskAssistant = async (e) => {
+    e.preventDefault();
     const cleanText = transcript.trim();
-
     if (!cleanText || loading) return;
 
     setLoading(true);
-
     setAiReply("നിങ്ങളുടെ സന്ദേശം പരിശോധിക്കുന്നു...");
 
     try {
-      const response = await fetch(
-        `${API_BASE_URL}/api/malayalam-voice/`,
-        {
-          method: "POST",
+      const response = await fetch(`${API_BASE_URL}/api/malayalam-voice/`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          message: cleanText,
+          salary: Number(salary) || 0,
+          budget: budget || {},
+          spent_this_month: Number(spentThisMonth) || 0,
+        }),
+      });
 
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-          },
-
-          body: JSON.stringify({
-            message: cleanText,
-            salary: Number(salary) || 0,
-            budget: budget || {},
-            spent_this_month: Number(spentThisMonth) || 0,
-          }),
-        }
-      );
-
-      // Safely read backend response.
-      const responseText = await response.text();
-
-      let data;
-
-      try {
-        data = JSON.parse(responseText);
-      } catch {
-        throw new Error(
-          `Backend returned an invalid response. HTTP ${response.status}`
-        );
-      }
-
+      const data = await response.json();
       if (!response.ok) {
-        throw new Error(
-          data.error ||
-          data.message ||
-          `Backend error: ${response.status}`
-        );
+        throw new Error(data.error || "Server error");
       }
 
       const replyText =
-        data.reply_ml ||
-        data.reply ||
-        "നിങ്ങളുടെ അഭ്യർത്ഥന പൂർത്തിയായി.";
+        data.reply_ml || data.reply || "നിങ്ങളുടെ ബഡ്ജറ്റ് പരിശോധിച്ചു.";
 
       if (!mountedRef.current) return;
 
       setAiReply(replyText);
-
       speakMalayalam(replyText);
 
-      // Update budget in parent component.
-      if (
-        data.budget &&
-        typeof onBudgetRemapped === "function"
-      ) {
+      if (data.budget && typeof onBudgetRemapped === "function") {
         onBudgetRemapped(data.budget);
       }
 
-      // Update expense tracker.
-      const spentDelta = Math.max(
-        0,
-        Number(data.spent_delta_inr) || 0
-      );
-
-      if (
-        spentDelta > 0 &&
-        typeof onTransactionAdded === "function"
-      ) {
+      const spentDelta = Math.max(0, Number(data.spent_delta_inr) || 0);
+      if (spentDelta > 0 && typeof onTransactionAdded === "function") {
         onTransactionAdded({
           transaction: {
             title: cleanText.slice(0, 40),
             amount: spentDelta,
             category: "EXPENSE",
           },
-
           fallbackXp: 25,
         });
       }
 
       setTranscript("");
     } catch (error) {
-      console.error("Malayalam AI API error:", error);
-
+      console.error("Voice AI Error:", error);
       if (mountedRef.current) {
         setAiReply(
-          "സെർവറുമായി ബന്ധിപ്പിക്കാൻ കഴിഞ്ഞില്ല. നിങ്ങളുടെ ഇന്റർനെറ്റ് കണക്ഷനും Render ബാക്കെൻഡും പരിശോധിക്കുക."
+          "സെർവറുമായി ബന്ധിപ്പിക്കാൻ കഴിഞ്ഞില്ല. Render ബാക്കെൻഡ് ഓൺ ആണോ എന്ന് പരിശോധിക്കുക."
         );
       }
     } finally {
-      if (mountedRef.current) {
-        setLoading(false);
-      }
+      if (mountedRef.current) setLoading(false);
     }
   };
 
   return (
-    <div className="glass-card">
-
-      {/* Header */}
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: "0.5rem",
-        }}
-      >
-        <h2
-          style={{
-            fontSize: "1.2rem",
-            fontWeight: 800,
-            display: "flex",
-            alignItems: "center",
-            gap: "0.5rem",
-          }}
-        >
-          <Sparkles size={19} color="#818cf8" />
-
-          മലയാളം വോയിസ് AI അസിസ്റ്റന്റ്
+    <div className="neon-card">
+      <div className="card-header">
+        <h2 className="card-title">
+          <Bot size={20} color="#22d3ee" />
+          Malayalam Voice AI Advisor
         </h2>
-
         <button
           type="button"
-          className="preset-pill"
+          className="pill-btn"
           onClick={() => speakMalayalam(aiReply)}
         >
-          <Volume2
-            size={14}
-            style={{ marginRight: 4 }}
-          />
-
-          Speak ML
+          <Volume2 size={14} />
+          Replay Audio
         </button>
       </div>
 
-      {/* Input Form */}
-      <form
-        onSubmit={handleAskAssistant}
-        className="salary-row"
-        style={{ marginTop: "0.9rem" }}
-      >
+      <p style={{ fontSize: "0.84rem", color: "#94a3b8" }}>
+        Tap the mic and speak in Malayalam (e.g., <em>"ഈ മാസം 3000 രൂപ അധിക ചിലവ് വന്നു"</em>) to remap your budget live.
+      </p>
+
+      <form onSubmit={handleAskAssistant} className="input-group">
         <button
           type="button"
           onClick={toggleListening}
-          className={`btn-premium ${
-            listening ? "btn-recording" : "btn-indigo"
-          }`}
           disabled={loading}
+          className={`btn-primary btn-voice ${listening ? "listening" : ""}`}
         >
           {listening ? (
             <>
-              <Square size={16} />
-              Stop
+              <Square size={16} /> Stop
             </>
           ) : (
             <>
-              <Mic size={16} />
-              Malayalam Mic
+              <Mic size={16} /> Speak (ML)
             </>
           )}
         </button>
@@ -365,38 +230,32 @@ export default function VoiceTracker({
         <input
           type="text"
           value={transcript}
-          onChange={(event) =>
-            setTranscript(event.target.value)
+          onChange={(e) => setTranscript(e.target.value)}
+          placeholder={
+            listening
+              ? "Listening in Malayalam..."
+              : "Speak or type in Malayalam / English..."
           }
-          placeholder="ഉദാ: എനിക്ക് ഈ മാസം 3000 രൂപ അധിക ചിലവ് വന്നു..."
-          className="premium-input"
+          className="clean-input"
           disabled={loading}
         />
 
         <button
           type="submit"
           disabled={loading || !transcript.trim()}
-          className="btn-premium"
+          className="btn-primary"
         >
           <Send size={15} />
-
-          {loading ? "ചിന്തിക്കുന്നു..." : "Ask AI"}
+          {loading ? "Thinking..." : "Remap"}
         </button>
       </form>
 
-      {/* AI Response */}
-      <div
-        className="insight-banner"
-        style={{
-          marginTop: "1rem",
-          lineHeight: 1.8,
-        }}
-      >
-        <strong>🤖 AI മറുപടി:</strong>{" "}
-
+      <div className="ai-box">
+        <strong style={{ color: "#34d399", display: "block", marginBottom: "0.25rem" }}>
+          AI Assistant (Malayalam):
+        </strong>
         {aiReply}
       </div>
-
     </div>
   );
 }

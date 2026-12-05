@@ -1,42 +1,90 @@
 import React, { useState, useRef } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { OrbitControls, Float, MeshDistortMaterial, Sphere } from "@react-three/drei";
 import {
-  Bell, LayoutDashboard, Bot, Settings, PieChart,
-  ShieldCheck, AlertCircle
+  OrbitControls,
+  Float,
+  MeshDistortMaterial,
+  Cylinder,
+  Torus,
+  Sparkles,
+} from "@react-three/drei";
+import {
+  Bell,
+  Wallet,
+  TrendingUp,
+  Plane,
+  Sparkles as SparklesIcon,
+  CheckCircle2,
 } from "lucide-react";
 import VoiceTracker from "./components/VoiceTracker";
 
-function MascotMorphic() {
-  const meshRef = useRef();
+// --- Interactive 3D Rupee Coin & Wealth Rings ---
+function Wealth3DScene({ savingsRatio = 0.3 }) {
+  const coinRef = useRef();
+  const ring1Ref = useRef();
+  const ring2Ref = useRef();
+
   useFrame((state) => {
-    if (!meshRef.current) return;
-    const time = state.clock.getElapsedTime();
-    meshRef.current.rotation.x = Math.sin(time / 4) * 0.5;
-    meshRef.current.rotation.y = Math.sin(time / 3) * 0.5;
+    const t = state.clock.getElapsedTime();
+    if (coinRef.current) {
+      coinRef.current.rotation.y = t * 1.1;
+      coinRef.current.position.y = Math.sin(t * 2) * 0.15;
+    }
+    if (ring1Ref.current) {
+      ring1Ref.current.rotation.x = Math.PI / 3 + Math.sin(t * 0.6) * 0.2;
+      ring1Ref.current.rotation.z = t * 0.5;
+    }
+    if (ring2Ref.current) {
+      ring2Ref.current.rotation.y = -t * 0.4;
+      ring2Ref.current.rotation.x = -Math.PI / 4;
+    }
   });
 
+  const scaleBoost = 1 + Math.min(0.35, savingsRatio * 0.5);
+
   return (
-    <group>
-      <Float speed={3} rotationIntensity={1} floatIntensity={1}>
-        <mesh ref={meshRef}>
-          <Sphere args={[1.5, 64, 64]}>
-            <MeshDistortMaterial
-              color="#34d399"
-              distort={0.4}
-              speed={2}
-              roughness={0.2}
-              metalness={0.8}
+    <group scale={scaleBoost}>
+      <Sparkles count={45} scale={5} size={2.2} speed={0.4} color="#34d399" />
+
+      <Float speed={2.5} rotationIntensity={0.4} floatIntensity={0.6}>
+        {/* 3D Gold Rupee Coin */}
+        <mesh ref={coinRef} rotation={[Math.PI / 2, 0, 0]}>
+          <Cylinder args={[1.05, 1.05, 0.22, 48]}>
+            <meshStandardMaterial
+              color="#fbbf24"
+              metalness={0.88}
+              roughness={0.18}
             />
-          </Sphere>
+          </Cylinder>
         </mesh>
+
+        {/* Inner Emerald Core */}
         <mesh>
-          <Sphere args={[0.5, 32, 32]}>
-            <meshBasicMaterial color="#fbbf24" wireframe />
-          </Sphere>
+          <sphereGeometry args={[0.45, 32, 32]} />
+          <MeshDistortMaterial
+            color="#10b981"
+            distort={0.35}
+            speed={2.2}
+            roughness={0.2}
+            metalness={0.7}
+          />
         </mesh>
       </Float>
-      <OrbitControls enableZoom={false} autoRotate autoRotateSpeed={2} />
+
+      {/* Orbiting Neon Rings */}
+      <mesh ref={ring1Ref}>
+        <Torus args={[1.75, 0.04, 16, 80]}>
+          <meshStandardMaterial color="#22d3ee" emissive="#06b6d4" emissiveIntensity={0.8} />
+        </Torus>
+      </mesh>
+
+      <mesh ref={ring2Ref}>
+        <Torus args={[2.15, 0.03, 16, 80]}>
+          <meshStandardMaterial color="#10b981" emissive="#10b981" emissiveIntensity={0.6} />
+        </Torus>
+      </mesh>
+
+      <OrbitControls enableZoom={false} enablePan={false} />
     </group>
   );
 }
@@ -44,24 +92,24 @@ function MascotMorphic() {
 const API_BASE_URL = "https://rupeeverse-backend.onrender.com";
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState("dashboard");
   const [salaryInput, setSalaryInput] = useState("");
   const [optimizing, setOptimizing] = useState(false);
-  const [aiStatus, setAiStatus] = useState("");
+  const [statusMsg, setStatusMsg] = useState("");
 
   const [budget, setBudget] = useState({
     needs_expenses_inr: 0,
     savings_investments_inr: 0,
     trip_lifestyle_inr: 0,
-    advice: "നിങ്ങളുടെ പ്രതിമാസ വരുമാനം നൽകി ബഡ്ജറ്റ് ഒപ്റ്റിമൈസ് ചെയ്യുക.",
+    advice: "Enter your monthly salary in INR to generate an AI-optimized 50/30/20 allocation.",
   });
 
   const [gamification, setGamification] = useState({ xp: 350, level: 1 });
   const [spentThisMonth, setSpentThisMonth] = useState(0);
 
   const [subscriptions, setSubscriptions] = useState([
-    { id: 1, name: "ഉപകരണ വാടക", amount: 1178, due: "മാസംതോറും • 6", paid: false },
-    { id: 2, name: "സ്ട്രീമിംഗ്", amount: 899, due: "മാസംതോറും • 8", paid: false },
+    { id: 1, name: "JioFiber Postpaid", amount: 1178, due: "Monthly • 6th", paid: false },
+    { id: 2, name: "Disney+ Hotstar Super", amount: 899, due: "Monthly • 8th", paid: false },
+    { id: 3, name: "Spotify Duo India", amount: 149, due: "Monthly • 10th", paid: false },
   ]);
 
   const numericSalary = Math.max(0, Number(salaryInput) || 0);
@@ -83,22 +131,24 @@ export default function App() {
     }).format(val || 0);
   };
 
-  const handleEarnXp = (amount) => {
+  const handleEarnXp = (points) => {
     setGamification((prev) => {
-      const nextXp = prev.xp + (Number(amount) || 0);
+      const nextXp = prev.xp + (Number(points) || 0);
       return { xp: nextXp, level: Math.floor(nextXp / 500) + 1 };
     });
   };
 
-  const handleAnalyzeSalary = async (customAmount) => {
-    const targetSalary = typeof customAmount === "number" ? customAmount : numericSalary;
+  const handleAnalyzeSalary = async (customSalary) => {
+    const targetSalary =
+      typeof customSalary === "number" ? customSalary : numericSalary;
+
     if (!Number.isFinite(targetSalary) || targetSalary <= 0) {
-      setAiStatus("ദയവായി സാധുവായ ഒരു തുക നൽകുക.");
+      setStatusMsg("Please enter a valid positive salary in INR.");
       return;
     }
 
     setOptimizing(true);
-    setAiStatus("റുപ്പി വേഴ്സ് AI മായി ബന്ധപ്പെടുന്നു...");
+    setStatusMsg("Optimizing budget with Gemini AI...");
 
     try {
       const response = await fetch(`${API_BASE_URL}/api/analyze-salary/`, {
@@ -107,42 +157,44 @@ export default function App() {
         body: JSON.stringify({ salary: targetSalary }),
       });
 
-      if (!response.ok) throw new Error("ബാക്ക്എൻഡ് പിശക്");
+      if (!response.ok) throw new Error("Backend request failed");
       const data = await response.json();
 
       setBudget({
         needs_expenses_inr: Number(data.needs_expenses_inr) || 0,
         savings_investments_inr: Number(data.savings_investments_inr) || 0,
         trip_lifestyle_inr: Number(data.trip_lifestyle_inr) || 0,
-        advice: data.advice || "വിശകലനം പൂർത്തിയായി.",
+        advice: data.advice || "AI budget allocation updated.",
       });
-      setAiStatus("ജെമിനി AI ഉപയോഗിച്ച് ബഡ്ജറ്റ് പുതുക്കി!");
+      setStatusMsg("Budget optimized via Gemini AI (+30 XP)");
       handleEarnXp(30);
     } catch (error) {
-      console.error("API Error:", error);
-      const expenses = Math.round(targetSalary * 0.5);
+      const needs = Math.round(targetSalary * 0.5);
       const savings = Math.round(targetSalary * 0.3);
-      const lifestyle = targetSalary - expenses - savings;
+      const lifestyle = targetSalary - needs - savings;
 
       setBudget({
-        needs_expenses_inr: expenses,
+        needs_expenses_inr: needs,
         savings_investments_inr: savings,
         trip_lifestyle_inr: lifestyle,
-        advice: `50/30/20 കണക്കുകൂട്ടൽ: ${formatCompactINR(targetSalary)} വരുമാനത്തിൽ ${formatINR(savings)} നിക്ഷേപത്തിനായി മാറ്റിവെക്കുക.`,
+        advice: `50/30/20 Split for ${formatCompactINR(targetSalary)}: Allocate ${formatINR(savings)} toward SIPs/Savings and keep Needs within ${formatINR(needs)}.`,
       });
-      setAiStatus("ഓഫ്‌ലൈൻ കണക്കുകൂട്ടൽ ഉപയോഗിച്ചു.");
+      setStatusMsg("Calculated using local 50/30/20 engine.");
     } finally {
       setOptimizing(false);
     }
   };
 
-  const handleBudgetRemapped = (newBudget) => {
-    if (!newBudget || typeof newBudget !== "object") return;
+  const handleBudgetRemapped = (updated) => {
+    if (!updated || typeof updated !== "object") return;
     setBudget((prev) => ({
-      needs_expenses_inr: Number(newBudget.needs_expenses_inr ?? prev.needs_expenses_inr) || 0,
-      savings_investments_inr: Number(newBudget.savings_investments_inr ?? prev.savings_investments_inr) || 0,
-      trip_lifestyle_inr: Number(newBudget.trip_lifestyle_inr ?? prev.trip_lifestyle_inr) || 0,
-      advice: newBudget.advice || prev.advice,
+      needs_expenses_inr:
+        Number(updated.needs_expenses_inr ?? prev.needs_expenses_inr) || 0,
+      savings_investments_inr:
+        Number(updated.savings_investments_inr ?? prev.savings_investments_inr) || 0,
+      trip_lifestyle_inr:
+        Number(updated.trip_lifestyle_inr ?? prev.trip_lifestyle_inr) || 0,
+      advice: updated.advice || prev.advice,
     }));
   };
 
@@ -154,226 +206,216 @@ export default function App() {
     handleEarnXp(fallbackXp);
   };
 
-  const paidSubs = subscriptions
-    .filter((sub) => sub.paid)
-    .reduce((sum, sub) => sum + (Number(sub.amount) || 0), 0);
+  const toggleSubscription = (sub) => {
+    const nextPaid = !sub.paid;
+    setSubscriptions((prev) =>
+      prev.map((item) => (item.id === sub.id ? { ...item, paid: nextPaid } : item))
+    );
+    if (nextPaid) {
+      setSpentThisMonth((prev) => prev + sub.amount);
+      handleEarnXp(25);
+    } else {
+      setSpentThisMonth((prev) => Math.max(0, prev - sub.amount));
+    }
+  };
+
+  const paidSubsTotal = subscriptions
+    .filter((s) => s.paid)
+    .reduce((sum, s) => sum + s.amount, 0);
+
   const xpProgress = ((gamification.xp % 500) / 500) * 100;
+  const savingsRatio =
+    numericSalary > 0 ? budget.savings_investments_inr / numericSalary : 0.3;
 
   return (
-    <div className="bg-slate-950 min-h-screen text-slate-100 font-sans pb-16">
-      <header className="sticky top-0 z-50 backdrop-blur-xl bg-slate-900/80 border-b border-slate-800 p-4 flex flex-wrap justify-between items-center gap-3 shadow-lg">
+    <div className="app-container">
+      {/* Top Bar */}
+      <header className="top-nav">
         <div>
-          <h1 className="text-xl sm:text-2xl font-black bg-gradient-to-r from-emerald-400 to-amber-400 bg-clip-text text-transparent flex items-center gap-2">
-            🪙 RupeeVerse AI
-          </h1>
-          <p className="text-xs text-slate-400">Next-Gen Malayalam Wealth & AI Command Center</p>
+          <h1 className="brand-title">RupeeVerse AI</h1>
+          <p className="brand-subtitle">
+            3D Personal Wealth Command Center • INR (₹) & Malayalam Voice AI
+          </p>
         </div>
 
-        <div className="bg-slate-950/60 border border-slate-700/50 rounded-2xl px-3 py-2 flex items-center gap-3">
-          <span className="bg-emerald-500/20 text-emerald-400 font-bold px-2.5 py-1 rounded-lg text-xs">
-            LVL {gamification.level}
-          </span>
+        <div className="xp-pill">
+          <span className="lvl-badge">LVL {gamification.level}</span>
           <div>
-            <div className="text-[10px] font-bold text-slate-400 uppercase">Rupee Master XP</div>
-            <div className="font-black text-xs text-amber-400">
+            <div style={{ fontSize: "0.7rem", fontWeight: 700, color: "#94a3b8" }}>
+              WEALTH XP
+            </div>
+            <div style={{ fontSize: "0.85rem", fontWeight: 800, color: "#fbbf24" }}>
               {gamification.xp} / {gamification.level * 500} XP
             </div>
-            <div className="w-24 bg-slate-800 h-1.5 rounded-full mt-1 overflow-hidden">
-              <div
-                className="bg-gradient-to-r from-emerald-400 to-amber-400 h-full transition-all duration-300"
-                style={{ width: `${xpProgress}%` }}
-              />
+            <div className="xp-track">
+              <div className="xp-fill" style={{ width: `${xpProgress}%` }} />
             </div>
           </div>
         </div>
       </header>
 
-      <nav className="flex justify-center gap-2 my-5 px-3 flex-wrap">
-        {[
-          { id: "dashboard", label: "ഡാഷ്‌ബോർഡ്", icon: LayoutDashboard },
-          { id: "analysis", label: "ബഡ്ജറ്റ് അനലൈസർ", icon: PieChart },
-          { id: "ai-advisor", label: "AI ഉപദേഷ്ടാവ്", icon: Bot },
-          { id: "settings", label: "ക്രമീകരണങ്ങൾ", icon: Settings },
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2 px-4 py-2.5 sm:px-6 sm:py-3 rounded-full font-bold text-xs sm:text-sm transition-all duration-300 ${
-                isActive
-                  ? "bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-lg shadow-emerald-500/25 scale-105"
-                  : "bg-slate-900 border border-slate-800 text-slate-400 hover:bg-slate-800 hover:text-white"
-              }`}
-            >
-              <Icon size={16} />
-              {tab.label}
-            </button>
-          );
-        })}
-      </nav>
-
-      <main className="max-w-7xl mx-auto px-4 mt-4">
-        {activeTab === "dashboard" && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-center bg-slate-900/50 p-6 rounded-3xl border border-slate-800">
-              <div>
-                <h2 className="text-2xl sm:text-3xl font-black mb-3">നിങ്ങളുടെ സാമ്പത്തിക അവലോകനം</h2>
-                <p className="text-slate-400 text-sm mb-6">
-                  പ്രതിമാസ ചെലവുകൾ, സബ്‌സ്‌ക്രിപ്ഷനുകൾ, ബഡ്ജറ്റ് ലക്ഷ്യങ്ങൾ എന്നിവ ഒരൊറ്റ സ്ഥലത്ത് നിരീക്ഷിക്കുക.
-                </p>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="bg-slate-950/60 p-4 rounded-2xl border border-slate-800">
-                    <span className="text-slate-400 text-xs block mb-1">ഈ മാസത്തെ ചെലവ്</span>
-                    <span className="text-lg sm:text-xl font-bold text-rose-400">
-                      {formatINR(spentThisMonth)}
-                    </span>
-                  </div>
-                  <div className="bg-slate-950/60 p-4 rounded-2xl border border-slate-800">
-                    <span className="text-slate-400 text-xs block mb-1">അടച്ച സബ്‌സ്‌ക്രിപ്ഷൻ</span>
-                    <span className="text-lg sm:text-xl font-bold text-emerald-400">
-                      {formatINR(paidSubs)}
-                    </span>
-                  </div>
-                </div>
-              </div>
-              <div className="h-64 sm:h-80 w-full relative">
-                <Canvas camera={{ position: [0, 0, 5], fov: 50 }}>
-                  <ambientLight intensity={0.6} />
-                  <directionalLight position={[10, 10, 5]} intensity={1} />
-                  <MascotMorphic />
-                </Canvas>
-              </div>
+      {/* Main Dashboard Grid */}
+      <div className="main-grid">
+        {/* Left Column: 3D Wealth + Salary Allocator + Subscriptions */}
+        <div className="col-stack">
+          {/* 3D Interactive Vault & Live Summary */}
+          <div className="neon-card">
+            <div className="card-header">
+              <h2 className="card-title">
+                <SparklesIcon size={19} color="#fbbf24" />
+                3D Wealth Vault & Live Overview
+              </h2>
+              <span style={{ fontSize: "0.78rem", color: "#34d399", fontWeight: 700 }}>
+                Drag 3D Coin to Rotate
+              </span>
             </div>
 
-            <div className="bg-slate-900/60 p-6 rounded-3xl border border-slate-800">
-              <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
-                <Bell className="text-rose-400" size={20} /> സബ്‌സ്‌ക്രിപ്ഷനുകൾ
-              </h3>
-              <div className="space-y-3">
-                {subscriptions.map((sub) => (
-                  <div
-                    key={sub.id}
-                    className="flex justify-between items-center bg-slate-950/40 p-4 rounded-2xl border border-slate-800"
-                  >
-                    <div>
-                      <span className="block font-bold text-sm sm:text-base">{sub.name}</span>
-                      <span className="text-xs text-slate-400">{sub.due}</span>
-                    </div>
-                    <div className="flex items-center gap-4">
-                      <span className="font-bold text-sm sm:text-base">{formatINR(sub.amount)}</span>
-                      <input
-                        type="checkbox"
-                        checked={sub.paid}
-                        onChange={() => {
-                          const nextPaid = !sub.paid;
-                          setSubscriptions(
-                            subscriptions.map((s) =>
-                              s.id === sub.id ? { ...s, paid: nextPaid } : s
-                            )
-                          );
-                          if (nextPaid) {
-                            setSpentThisMonth((prev) => prev + sub.amount);
-                            handleEarnXp(25);
-                          } else {
-                            setSpentThisMonth((prev) => Math.max(0, prev - sub.amount));
-                          }
-                        }}
-                        className="w-5 h-5 accent-emerald-500 rounded cursor-pointer"
-                      />
-                    </div>
-                  </div>
-                ))}
+            <div className="canvas-wrapper">
+              <Canvas camera={{ position: [0, 0, 5.2], fov: 48 }}>
+                <ambientLight intensity={0.7} />
+                <pointLight position={[6, 6, 6]} intensity={1.5} color="#fbbf24" />
+                <pointLight position={[-6, -4, 4]} intensity={1.2} color="#22d3ee" />
+                <Wealth3DScene savingsRatio={savingsRatio} />
+              </Canvas>
+            </div>
+
+            <div className="metrics-3">
+              <div className="stat-tile">
+                <div className="stat-label">Monthly Income</div>
+                <div className="stat-value" style={{ color: "#38bdf8" }}>
+                  {formatINR(numericSalary)}
+                </div>
+              </div>
+              <div className="stat-tile">
+                <div className="stat-label">Spent This Month</div>
+                <div className="stat-value" style={{ color: "#f43f5e" }}>
+                  {formatINR(spentThisMonth)}
+                </div>
+              </div>
+              <div className="stat-tile">
+                <div className="stat-label">Paid Subscriptions</div>
+                <div className="stat-value" style={{ color: "#10b981" }}>
+                  {formatINR(paidSubsTotal)}
+                </div>
               </div>
             </div>
           </div>
-        )}
 
-        {activeTab === "analysis" && (
-          <div className="max-w-2xl mx-auto bg-slate-900/60 p-6 sm:p-8 rounded-3xl border border-slate-800 space-y-6">
-            <h2 className="text-xl sm:text-2xl font-black text-center">AI പ്രതിമാസ വരുമാന ബഡ്ജറ്റ് പ്ലാനർ</h2>
-            <div className="flex flex-col sm:flex-row gap-3">
+          {/* AI Salary Budget Allocator */}
+          <div className="neon-card">
+            <div className="card-header">
+              <h2 className="card-title">
+                <Wallet size={19} color="#10b981" />
+                AI Monthly Salary Allocator (INR)
+              </h2>
+            </div>
+
+            <div className="input-group">
               <input
                 type="number"
                 value={salaryInput}
                 onChange={(e) => setSalaryInput(e.target.value)}
-                placeholder="പ്രതിമാസ വരുമാനം (₹) നൽകുക"
-                className="flex-1 bg-slate-950 border border-slate-700 rounded-2xl px-4 py-3 text-white focus:outline-none focus:border-emerald-500"
+                placeholder="Enter monthly salary in ₹"
+                className="clean-input"
               />
               <button
+                type="button"
                 disabled={optimizing || numericSalary <= 0}
                 onClick={() => handleAnalyzeSalary()}
-                className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold px-6 py-3 rounded-2xl transition disabled:opacity-50"
+                className="btn-primary"
               >
-                {optimizing ? "വിശകലനം ചെയ്യുന്നു..." : "ഒപ്റ്റിമൈസ് ചെയ്യുക"}
+                {optimizing ? "Optimizing..." : "Optimize Budget"}
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800">
-                <span className="block text-xs text-slate-400 mb-1">അവശ്യ ചെലവുകൾ</span>
-                <span className="text-lg font-bold text-rose-400">
+            <div className="metrics-3">
+              <div className="stat-tile">
+                <div className="stat-label">Needs & Essentials (50%)</div>
+                <div className="stat-value" style={{ color: "#fb7185" }}>
                   {formatINR(budget.needs_expenses_inr)}
-                </span>
+                </div>
               </div>
-              <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800">
-                <span className="block text-xs text-slate-400 mb-1">സേവിങ്സ് / നിക്ഷേപം</span>
-                <span className="text-lg font-bold text-emerald-400">
+              <div className="stat-tile">
+                <div className="stat-label">
+                  <TrendingUp size={13} style={{ display: "inline", marginRight: 4 }} />
+                  Savings & SIP (30%)
+                </div>
+                <div className="stat-value" style={{ color: "#34d399" }}>
                   {formatINR(budget.savings_investments_inr)}
-                </span>
+                </div>
               </div>
-              <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800">
-                <span className="block text-xs text-slate-400 mb-1">യാത്ര / വിനോദം</span>
-                <span className="text-lg font-bold text-amber-400">
+              <div className="stat-tile">
+                <div className="stat-label">
+                  <Plane size={13} style={{ display: "inline", marginRight: 4 }} />
+                  Trips & Lifestyle (20%)
+                </div>
+                <div className="stat-value" style={{ color: "#fbbf24" }}>
                   {formatINR(budget.trip_lifestyle_inr)}
-                </span>
-              </div>
-            </div>
-
-            <div className="bg-emerald-950/20 border border-emerald-500/30 p-4 rounded-2xl text-emerald-200 text-sm">
-              <span className="font-bold block mb-1">💡 AI ഉപദേശം:</span>
-              {budget.advice}
-            </div>
-
-            {aiStatus && <div className="text-center text-xs text-slate-400">{aiStatus}</div>}
-          </div>
-        )}
-
-        {activeTab === "ai-advisor" && (
-          <div className="max-w-4xl mx-auto">
-            <VoiceTracker
-              salary={numericSalary}
-              budget={budget}
-              spentThisMonth={spentThisMonth}
-              onBudgetRemapped={handleBudgetRemapped}
-              onTransactionAdded={handleTransactionAdded}
-            />
-          </div>
-        )}
-
-        {activeTab === "settings" && (
-          <div className="max-w-2xl mx-auto bg-slate-900/60 p-6 sm:p-8 rounded-3xl border border-slate-800 space-y-6">
-            <h2 className="text-xl sm:text-2xl font-black">ക്രമീകരണങ്ങൾ</h2>
-            <div className="space-y-4">
-              <div className="flex items-center justify-between bg-slate-950 p-4 rounded-2xl border border-slate-800">
-                <div>
-                  <span className="block font-bold text-sm">ഡാറ്റാ സുരക്ഷ</span>
-                  <span className="text-xs text-slate-400">എൻക്രിപ്റ്റഡ് API കണക്ഷൻ</span>
                 </div>
-                <ShieldCheck className="text-emerald-400" size={24} />
-              </div>
-              <div className="flex items-center justify-between bg-slate-950 p-4 rounded-2xl border border-slate-800">
-                <div>
-                  <span className="block font-bold text-sm">AI മോഡൽ</span>
-                  <span className="text-xs text-slate-400">Gemini Flash (മലയാളം വോയിസ് & ബഡ്ജറ്റ് അഡ്വൈസർ)</span>
-                </div>
-                <AlertCircle className="text-amber-400" size={24} />
               </div>
             </div>
+
+            <div className="ai-box">{budget.advice}</div>
+            {statusMsg && (
+              <div style={{ marginTop: "0.65rem", fontSize: "0.8rem", color: "#94a3b8" }}>
+                {statusMsg}
+              </div>
+            )}
           </div>
-        )}
-      </main>
+        </div>
+
+        {/* Right Column: Malayalam Voice AI Advisor + Subscriptions */}
+        <div className="col-stack">
+          <VoiceTracker
+            salary={numericSalary}
+            budget={budget}
+            spentThisMonth={spentThisMonth}
+            onBudgetRemapped={handleBudgetRemapped}
+            onTransactionAdded={handleTransactionAdded}
+          />
+
+          <div className="neon-card">
+            <div className="card-header">
+              <h2 className="card-title">
+                <Bell size={19} color="#f43f5e" />
+                Recurring Subscriptions
+              </h2>
+              <span style={{ fontSize: "0.78rem", color: "#94a3b8" }}>
+                +25 XP per payment
+              </span>
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: "0.7rem" }}>
+              {subscriptions.map((sub) => (
+                <div key={sub.id} className="sub-row">
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>{sub.name}</div>
+                    <div style={{ fontSize: "0.78rem", color: "#94a3b8" }}>{sub.due}</div>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.9rem" }}>
+                    <span style={{ fontWeight: 800, color: "#f8fafc" }}>
+                      {formatINR(sub.amount)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => toggleSubscription(sub)}
+                      className="pill-btn"
+                      style={{
+                        background: sub.paid ? "rgba(16, 185, 129, 0.2)" : undefined,
+                        borderColor: sub.paid ? "#10b981" : undefined,
+                        color: sub.paid ? "#34d399" : undefined,
+                      }}
+                    >
+                      <CheckCircle2 size={14} />
+                      {sub.paid ? "Paid" : "Mark Paid"}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
