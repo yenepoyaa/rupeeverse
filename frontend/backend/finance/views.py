@@ -1,10 +1,9 @@
 import json
-import os
 import logging
+import os
 
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
-
 from google import genai
 from google.genai import types
 
@@ -17,6 +16,13 @@ RupeeVerse AI Navigation & Features:
 3. Goal Planner: Calendar-based goal planner where users pick a target date, calculate exact monthly INR savings needed (with zero extra return assumptions), add plans, and tick off monthly checkmarks.
 4. Subscriptions: Full CRUD manager (Add, Edit, Delete, Mark Paid) with 3D paid stamp visual feedback that deducts paid amounts from Fixed Expenses.
 5. AI Coach: Malayalam voice and text assistant that answers app doubts, suggests savings or Indian SIP strategies, updates budget allocations when expenses or remaps are requested, and can be stopped anytime while speaking.
+"""
+
+MALAYALAM_COACH_SYSTEM_INSTRUCTION = """
+You are the RupeeVerse AI Coach, an executive assistant for RupeeVerse AI and Indian personal finance.
+You MUST understand Malayalam inputs (including spoken Malayalam transcripts and common currency slang/terms) and respond STRICTLY in clear, natural Malayalam script.
+Never switch to English paragraphs or use Manglish. Use familiar English finance terms (SIP, Mutual Fund, Nifty 50, Flexi-Cap, Emergency Fund) only when helpful inside Malayalam sentences.
+Keep `reply_ml` concise (3-5 sentences) so it speaks smoothly and naturally via text-to-speech.
 """
 
 
@@ -183,17 +189,15 @@ def malayalam_voice_assistant(request):
         if not client:
             return JsonResponse({
                 "reply_ml": (
-                    f"നിലവിലെ ബഡ്ജറ്റ്: Fixed ₹{normalized_budget['fixed_expenses_inr']:,}, "
-                    f"Savings ₹{normalized_budget['savings_investments_inr']:,}, "
-                    f"Lifestyle ₹{normalized_budget['trip_lifestyle_inr']:,}."
+                    f"നിലവിലെ ബഡ്ജറ്റ്: ഫിക്സഡ് ചെലവ് ₹{normalized_budget['fixed_expenses_inr']:,}, "
+                    f"സേവിംഗ്സ് ₹{normalized_budget['savings_investments_inr']:,}, "
+                    f"ലൈഫ്സ്റ്റൈൽ ₹{normalized_budget['trip_lifestyle_inr']:,} ആണ്."
                 ),
                 "spent_delta_inr": 0,
                 "budget": normalized_budget,
             })
 
         prompt = f"""
-You are the RupeeVerse AI Coach, an executive assistant for RupeeVerse AI and Indian personal finance.
-
 APP KNOWLEDGE:
 {APP_KNOWLEDGE_BASE}
 
@@ -205,11 +209,10 @@ CURRENT STATE:
 - Current Budget: {json.dumps(normalized_budget, ensure_ascii=False)}
 
 INSTRUCTIONS:
-1. Reply in clear, natural Malayalam (using familiar English finance terms like SIP, Mutual Fund, Nifty 50, Flexi-Cap, Emergency Fund when helpful).
-2. Answer doubts about RupeeVerse AI features or navigation accurately using APP KNOWLEDGE.
-3. For goal purchase questions over N months, calculate monthly savings needed using the user's actual salary, fixed expenses, savings, and lifestyle numbers with zero extra return assumptions, and state clearly whether it fits.
-4. When the user asks to remap/move money from Savings or Lifestyle or logs a new expense, update `fixed_expenses_inr`, `savings_investments_inr`, `trip_lifestyle_inr` (all non-negative integers) and set `spent_delta_inr` for new expenses (0 otherwise).
-5. Keep `reply_ml` concise (3-5 sentences) so it speaks smoothly.
+1. Answer doubts about RupeeVerse AI features or navigation accurately using APP KNOWLEDGE.
+2. For goal purchase questions over N months, calculate monthly savings needed using the user's actual salary, fixed expenses, savings, and lifestyle numbers with zero extra return assumptions, and state clearly whether it fits.
+3. When the user asks to remap/move money from Savings or Lifestyle or logs a new expense, update fixed_expenses_inr, savings_investments_inr, trip_lifestyle_inr (all non-negative integers) and set spent_delta_inr for new expenses (0 otherwise).
+4. Keep reply_ml in pure Malayalam script (3-5 sentences) so it speaks smoothly.
 
 Return JSON only.
 """
@@ -217,6 +220,7 @@ Return JSON only.
             model="gemini-2.5-flash",
             contents=prompt,
             config=types.GenerateContentConfig(
+                system_instruction=MALAYALAM_COACH_SYSTEM_INSTRUCTION,
                 response_mime_type="application/json",
                 response_schema={
                     "type": "OBJECT",
@@ -261,11 +265,10 @@ Return JSON only.
         logger.exception("Malayalam AI assistant error")
         return JsonResponse({
             "reply_ml": (
-                f"നിലവിലെ ബഡ്ജറ്റ്: Fixed ₹{normalized_budget['fixed_expenses_inr']:,}, "
-                f"Savings ₹{normalized_budget['savings_investments_inr']:,}, "
-                f"Lifestyle ₹{normalized_budget['trip_lifestyle_inr']:,}."
+                f"നിലവിലെ ബഡ്ജറ്റ്: ഫിക്സഡ് ചെലവ് ₹{normalized_budget['fixed_expenses_inr']:,}, "
+                f"സേവിംഗ്സ് ₹{normalized_budget['savings_investments_inr']:,}, "
+                f"ലൈഫ്സ്റ്റൈൽ ₹{normalized_budget['trip_lifestyle_inr']:,} ആണ്."
             ),
             "spent_delta_inr": 0,
             "budget": normalized_budget,
         })
-        

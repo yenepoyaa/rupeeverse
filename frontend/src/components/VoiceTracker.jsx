@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Mic, Square, Send, Volume2, VolumeX, Bot } from "lucide-react";
 
+// നിങ്ങളുടെ Render ബാക്കെൻഡ് URL ഇവിടെ നൽകുക
 const API_BASE_URL = "https://rupeeverse-backend.onrender.com";
 
 export default function VoiceTracker({
@@ -18,17 +19,20 @@ export default function VoiceTracker({
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [autoSend, setAutoSend] = useState(true); // സംസാരിച്ചു നിർത്തുമ്പോൾ തനിയെ അയക്കാൻ
 
   const recognitionRef = useRef(null);
-  const micStreamRef = useRef(null);
   const mountedRef = useRef(true);
+  const transcriptRef = useRef("");
+  const autoSendRef = useRef(true);
 
-  const releaseMicStream = () => {
-    if (micStreamRef.current) {
-      micStreamRef.current.getTracks().forEach((track) => track.stop());
-      micStreamRef.current = null;
-    }
-  };
+  useEffect(() => {
+    transcriptRef.current = transcript;
+  }, [transcript]);
+
+  useEffect(() => {
+    autoSendRef.current = autoSend;
+  }, [autoSend]);
 
   const stopSpeaking = () => {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -41,6 +45,15 @@ export default function VoiceTracker({
 
   useEffect(() => {
     mountedRef.current = true;
+
+    // ബ്രൗസറിലെ ലഭ്യമായ വോയ്സുകൾ ലോഡ് ചെയ്യുന്നു
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.getVoices();
+      window.speechSynthesis.onvoiceschanged = () => {
+        window.speechSynthesis.getVoices();
+      };
+    }
+
     return () => {
       mountedRef.current = false;
       if (recognitionRef.current) {
@@ -51,11 +64,11 @@ export default function VoiceTracker({
         }
         recognitionRef.current = null;
       }
-      releaseMicStream();
       stopSpeaking();
     };
   }, []);
 
+  // മലയാളം ടെക്സ്റ്റ് ശബ്ദമാക്കി മാറ്റുന്ന ഫംഗ്ഷൻ (TTS)
   const speakMalayalam = (text) => {
     if (
       !text ||
@@ -68,12 +81,16 @@ export default function VoiceTracker({
 
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "ml-IN";
-    utterance.rate = 0.94;
+    utterance.lang = "ml-IN"; // മലയാളം ലാംഗ്വേജ് കോഡ്
+    utterance.rate = 0.95;
 
     const voices = window.speechSynthesis.getVoices();
-    const mlVoice = voices.find((v) => v.lang?.toLowerCase().startsWith("ml"));
-    if (mlVoice) utterance.voice = mlVoice;
+    const mlVoice =
+      voices.find((v) => v.lang?.toLowerCase() === "ml-in") ||
+      voices.find((v) => v.lang?.toLowerCase().startsWith("ml"));
+    if (mlVoice) {
+      utterance.voice = mlVoice;
+    }
 
     utterance.onstart = () => {
       if (mountedRef.current) setSpeaking(true);
@@ -88,105 +105,9 @@ export default function VoiceTracker({
     window.speechSynthesis.speak(utterance);
   };
 
-  const startRecognition = () => {
-    const SpeechRecognition =
-      window.SpeechRecognition || window.webkitSpeechRecognition;
-
-    if (!SpeechRecognition) {
-      if (mountedRef.current) {
-        setAiReply("ഈ ബ്രൗസറിൽ വോയിസ് റെക്കഗ്നിഷൻ ലഭ്യമല്ല. ടൈപ്പ് ചെയ്ത് ചോദിക്കൂ.");
-      }
-      releaseMicStream();
-      return;
-    }
-
-    try {
-      const recognition = new SpeechRecognition();
-      recognition.lang = "ml-IN";
-      recognition.interimResults = true;
-      recognition.continuous = false;
-      recognition.maxAlternatives = 1;
-
-      recognition.onstart = () => {
-        if (mountedRef.current) setListening(true);
-      };
-
-      recognition.onresult = (event) => {
-        let combined = "";
-        for (let i = 0; i < event.results.length; i++) {
-          combined += event.results[i][0].transcript;
-        }
-        if (mountedRef.current) setTranscript(combined);
-      };
-
-      recognition.onerror = (event) => {
-        if (!mountedRef.current) return;
-        setListening(false);
-        releaseMicStream();
-        const errorMap = {
-          "not-allowed": "മൈക്രോഫോൺ അനുമതി നിഷേധിച്ചു. ബ്രൗസർ സെറ്റിങ്സിൽ മൈക്ക് Allow ചെയ്യുക.",
-          "no-speech": "ശബ്ദം വ്യക്തമായില്ല. വീണ്ടും സംസാരിക്കൂ.",
-          "audio-capture": "മൈക്രോഫോൺ കണ്ടെത്താനായില്ല.",
-        };
-        if (errorMap[event.error]) setAiReply(errorMap[event.error]);
-      };
-
-      recognition.onend = () => {
-        if (mountedRef.current) setListening(false);
-        releaseMicStream();
-        recognitionRef.current = null;
-      };
-
-      recognitionRef.current = recognition;
-      recognition.start();
-    } catch (err) {
-      setListening(false);
-      releaseMicStream();
-      setAiReply("മൈക്രോഫോൺ ആരംഭിക്കാൻ കഴിഞ്ഞില്ല.");
-    }
-  };
-
-  const activateMicWithPermission = async () => {
-    stopSpeaking();
-
-    if (navigator.mediaDevices?.getUserMedia) {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        if (!mountedRef.current) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        micStreamRef.current = stream;
-      } catch (err) {
-        if (mountedRef.current) {
-          setListening(false);
-          setAiReply("മൈക്രോഫോൺ പെർമിഷൻ അനുവദിക്കൂ. എങ്കിലേ ശബ്ദം കേൾക്കാൻ സാധിക്കൂ.");
-        }
-        return;
-      }
-    }
-
-    startRecognition();
-  };
-
-  const toggleListening = () => {
-    if (loading) return;
-
-    if (listening && recognitionRef.current) {
-      try {
-        recognitionRef.current.stop();
-      } catch (err) {
-        setListening(false);
-      }
-      return;
-    }
-
-    activateMicWithPermission();
-  };
-
-  const handleAskAssistant = async (e) => {
-    if (e) e.preventDefault();
-    const cleanText = transcript.trim();
+  // ബാക്കെൻഡിലേക്ക് വോയ്സ് ട്രാൻസ്ക്രിപ്റ്റ് അയക്കുന്ന ഫംഗ്ഷൻ
+  const sendMessageToAI = async (rawText) => {
+    const cleanText = (rawText ?? transcriptRef.current).trim();
     if (!cleanText || loading) return;
 
     stopSpeaking();
@@ -212,17 +133,20 @@ export default function VoiceTracker({
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Server error");
 
-      const replyText = data.reply_ml || data.reply || "വിവരങ്ങൾ പുതുക്കിയിട്ടുണ്ട്.";
+      const replyText =
+        data.reply_ml || data.reply || "വിവരങ്ങൾ പുതുക്കിയിട്ടുണ്ട്.";
 
       if (!mountedRef.current) return;
 
       setAiReply(replyText);
-      speakMalayalam(replyText);
+      speakMalayalam(replyText); // മറുപടി മലയാളത്തിൽ സംസാരിപ്പിക്കുന്നു
 
+      // ബഡ്ജറ്റ് അപ്ഡേറ്റ് ചെയ്യുന്നു
       if (data.budget && typeof onBudgetRemapped === "function") {
         onBudgetRemapped(data.budget);
       }
 
+      // പുതിയ ചെലവുകൾ ചേർക്കുന്നു
       const spentDelta = Math.max(0, Number(data.spent_delta_inr) || 0);
       if (spentDelta > 0 && typeof onTransactionAdded === "function") {
         onTransactionAdded({
@@ -236,6 +160,7 @@ export default function VoiceTracker({
       }
 
       setTranscript("");
+      transcriptRef.current = "";
     } catch (error) {
       console.error("Voice AI Error:", error);
       if (mountedRef.current) {
@@ -246,6 +171,100 @@ export default function VoiceTracker({
     }
   };
 
+  // മലയാളം സ്പീച്ച് തിരിച്ചറിയുന്ന ഫംഗ്ഷൻ (Speech Recognition)
+  const startRecognition = () => {
+    stopSpeaking();
+
+    const SpeechRecognition =
+      window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      if (mountedRef.current) {
+        setAiReply(
+          "ഈ ബ്രൗസറിൽ വോയിസ് റെക്കഗ്നിഷൻ ലഭ്യമല്ല. ടൈപ്പ് ചെയ്ത് ചോദിക്കൂ."
+        );
+      }
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.lang = "ml-IN"; // മലയാളം ഇൻപുട്ട് നിർബന്ധമാക്കുന്നു
+      recognition.interimResults = true;
+      recognition.continuous = false;
+      recognition.maxAlternatives = 1;
+
+      recognition.onstart = () => {
+        if (mountedRef.current) {
+          setListening(true);
+          setTranscript("");
+          transcriptRef.current = "";
+        }
+      };
+
+      recognition.onresult = (event) => {
+        let combined = "";
+        for (let i = 0; i < event.results.length; i++) {
+          combined += event.results[i][0].transcript;
+        }
+        if (mountedRef.current) {
+          setTranscript(combined);
+          transcriptRef.current = combined;
+        }
+      };
+
+      recognition.onerror = (event) => {
+        if (!mountedRef.current) return;
+        setListening(false);
+        const errorMap = {
+          "not-allowed":
+            "മൈക്രോഫോൺ അനുമതി നിഷേധിച്ചു. ബ്രൗസർ സെറ്റിങ്സിൽ മൈക്ക് Allow ചെയ്യുക.",
+          "no-speech": "ശബ്ദം വ്യക്തമായില്ല. വീണ്ടും സംസാരിക്കൂ.",
+          "audio-capture": "മൈക്രോഫോൺ കണ്ടെത്താനായില്ല.",
+        };
+        if (errorMap[event.error]) setAiReply(errorMap[event.error]);
+      };
+
+      recognition.onend = () => {
+        if (!mountedRef.current) return;
+        setListening(false);
+        recognitionRef.current = null;
+
+        // സംസാരം നിർത്തുമ്പോൾ ഓട്ടോമാറ്റിക്കായി അയക്കുന്നു
+        const finalSpoken = transcriptRef.current.trim();
+        if (autoSendRef.current && finalSpoken) {
+          sendMessageToAI(finalSpoken);
+        }
+      };
+
+      recognitionRef.current = recognition;
+      recognition.start();
+    } catch (err) {
+      setListening(false);
+      setAiReply("മൈക്രോഫോൺ ആരംഭിക്കാൻ കഴിഞ്ഞില്ല.");
+    }
+  };
+
+  const toggleListening = () => {
+    if (loading) return;
+
+    if (listening && recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch (err) {
+        setListening(false);
+      }
+      return;
+    }
+
+    startRecognition();
+  };
+
+  const handleAskAssistant = async (e) => {
+    if (e) e.preventDefault();
+    await sendMessageToAI(transcript);
+  };
+
   return (
     <div className="neon-card">
       <div className="card-header">
@@ -254,30 +273,41 @@ export default function VoiceTracker({
           Malayalam Voice AI Coach
         </h2>
 
-        {speaking ? (
-          <button
-            type="button"
-            className="pill-btn"
-            onClick={stopSpeaking}
-            style={{
-              background: "rgba(244, 63, 94, 0.25)",
-              borderColor: "#f43f5e",
-              color: "#fda4af",
-            }}
-          >
-            <VolumeX size={16} />
-            Stop Voice
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="pill-btn"
-            onClick={() => speakMalayalam(aiReply)}
-          >
-            <Volume2 size={16} />
-            Listen ML
-          </button>
-        )}
+        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+          <label style={{ fontSize: "0.8rem", color: "#cbd5e1", display: "flex", gap: "0.3rem", alignItems: "center" }}>
+            <input
+              type="checkbox"
+              checked={autoSend}
+              onChange={(e) => setAutoSend(e.target.checked)}
+            />
+            Auto Send
+          </label>
+
+          {speaking ? (
+            <button
+              type="button"
+              className="pill-btn"
+              onClick={stopSpeaking}
+              style={{
+                background: "rgba(244, 63, 94, 0.25)",
+                borderColor: "#f43f5e",
+                color: "#fda4af",
+              }}
+            >
+              <VolumeX size={16} />
+              Stop Voice
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="pill-btn"
+              onClick={() => speakMalayalam(aiReply)}
+            >
+              <Volume2 size={16} />
+              Listen ML
+            </button>
+          )}
+        </div>
       </div>
 
       <p style={{ fontSize: "0.86rem", color: "#94a3b8" }}>
