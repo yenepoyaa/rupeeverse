@@ -141,8 +141,7 @@ export default function App() {
   const [gamification, setGamification] = useState({ xp: 400, level: 1 });
   const [spentThisMonth, setSpentThisMonth] = useState(0);
 
-  // Exclusive Daily Spend Pool: "savings" OR "lifestyle"
-  const [activeDailyPool, setActiveDailyPool] = useState("savings");
+  // Daily Spend State (Lifestyle Pool only)
   const [dailySpentToday, setDailySpentToday] = useState(0);
   const [dailyExpenseInput, setDailyExpenseInput] = useState("");
 
@@ -233,18 +232,10 @@ export default function App() {
     setDailySpentToday((prev) => prev + amt);
     setSpentThisMonth((prev) => prev + amt);
 
-    setBudget((prev) => {
-      if (activeDailyPool === "savings") {
-        return {
-          ...prev,
-          savings_investments_inr: Math.max(0, prev.savings_investments_inr - amt),
-        };
-      }
-      return {
-        ...prev,
-        trip_lifestyle_inr: Math.max(0, prev.trip_lifestyle_inr - amt),
-      };
-    });
+    setBudget((prev) => ({
+      ...prev,
+      trip_lifestyle_inr: Math.max(0, prev.trip_lifestyle_inr - amt),
+    }));
 
     setDailyExpenseInput("");
     handleEarnXp(20);
@@ -374,13 +365,10 @@ export default function App() {
     .filter((s) => s.paid)
     .reduce((sum, s) => sum + s.amount, 0);
 
-  const activePoolAmount =
-    activeDailyPool === "savings"
-      ? budget.savings_investments_inr
-      : budget.trip_lifestyle_inr;
-
   const daysRemainingInMonth = getDaysRemainingInMonth();
-  const calculatedDailyLimit = Math.floor(activePoolAmount / daysRemainingInMonth);
+  const calculatedDailyLimit = Math.floor(
+    budget.trip_lifestyle_inr / daysRemainingInMonth
+  );
   const dailyRemaining = Math.max(0, calculatedDailyLimit - dailySpentToday);
   const xpProgress = ((gamification.xp % 500) / 500) * 100;
 
@@ -610,31 +598,11 @@ export default function App() {
               </span>
             </div>
 
-            <p style={{ fontSize: "0.86rem", color: "#cbd5e1", fontWeight: 600 }}>
-              Choose one pool for daily spend (the other pool stays untouched):
-            </p>
-
-            <div className="bucket-choice-group">
-              <button
-                type="button"
-                onClick={() => setActiveDailyPool("savings")}
-                className={`bucket-choice-btn ${
-                  activeDailyPool === "savings" ? "selected" : "muted"
-                }`}
-              >
-                Savings ({formatINR(budget.savings_investments_inr)}){" "}
-                {activeDailyPool === "savings" ? "• ON" : "• OFF"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveDailyPool("lifestyle")}
-                className={`bucket-choice-btn ${
-                  activeDailyPool === "lifestyle" ? "selected" : "muted"
-                }`}
-              >
-                Lifestyle ({formatINR(budget.trip_lifestyle_inr)}){" "}
-                {activeDailyPool === "lifestyle" ? "• ON" : "• OFF"}
-              </button>
+            <div className="stat-tile" style={{ marginTop: "0.5rem" }}>
+              <div className="stat-label">Active Pool • Lifestyle</div>
+              <div className="stat-value" style={{ color: "#fbbf24" }}>
+                {formatINR(budget.trip_lifestyle_inr)}
+              </div>
             </div>
 
             <form onSubmit={handleLogDailySpend} className="input-group">
@@ -642,9 +610,7 @@ export default function App() {
                 type="number"
                 value={dailyExpenseInput}
                 onChange={(e) => setDailyExpenseInput(e.target.value)}
-                placeholder={`Spend today from ${
-                  activeDailyPool === "savings" ? "Savings" : "Lifestyle"
-                } (₹)`}
+                placeholder="Spend today from Lifestyle (₹)"
                 className="clean-input"
                 required
               />
