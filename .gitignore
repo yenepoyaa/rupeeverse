@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Virtual Environments
+.venv/
+**/.venv/
+venv/
+env/
+
+# Environment Variables
+.env
+**/.env
+
+# Database
+db.sqlite3
+
+# React / Node
+node_modules/
+dist/
+build/
+
+# Logs
+*.log
+
+# IDE
+.vscode/
+
+# System
+.DS_Store
+Thumbs.db
