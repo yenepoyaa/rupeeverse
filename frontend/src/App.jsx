@@ -94,7 +94,7 @@ const API_BASE_URL = "https://rupeeverse-backend.onrender.com";
 const TABS = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "budget", label: "Salary & Daily Spend", icon: Wallet },
-  { id: "goals", label: "Goal Planner", icon: CalendarPlus },
+  { id: "goals", label: "Calendar Goal Planner", icon: CalendarPlus },
   { id: "subscriptions", label: "Subscriptions", icon: Bell },
   { id: "coach", label: "AI Coach", icon: Bot },
 ];
@@ -109,7 +109,7 @@ function getMonthsBetween(startIso, endIso) {
   return Math.max(1, Math.min(60, diff || 1));
 }
 
-function formatEndDateLabel(endIso) {
+function formatCalendarDate(endIso) {
   if (!endIso) return "";
   const d = new Date(`${endIso}T00:00:00`);
   if (Number.isNaN(d.getTime())) return endIso;
@@ -139,18 +139,18 @@ export default function App() {
   const [gamification, setGamification] = useState({ xp: 350, level: 1 });
   const [spentThisMonth, setSpentThisMonth] = useState(0);
 
-  // Daily Spend State
-  const [dailyCapInput, setDailyCapInput] = useState("");
-  const [dailyCap, setDailyCap] = useState(0);
+  // Daily Spend State (Needs or Lifestyle chosen explicitly)
+  const [dailySourceBucket, setDailySourceBucket] = useState("needs");
+  const [dailyAllowanceInput, setDailyAllowanceInput] = useState("");
+  const [dailyAllowance, setDailyAllowance] = useState(0);
   const [dailySpentToday, setDailySpentToday] = useState(0);
-  const [dailyAmountInput, setDailyAmountInput] = useState("");
-  const [dailySourceBucket, setDailySourceBucket] = useState("lifestyle");
+  const [dailyExpenseInput, setDailyExpenseInput] = useState("");
 
-  // Calendar Goal Planner State
+  // Calendar Goal Planner State (Date, Month, Year picker + Monthly Checkmarks)
   const todayIso = new Date().toISOString().slice(0, 10);
   const [goalTitle, setGoalTitle] = useState("");
   const [goalTargetAmount, setGoalTargetAmount] = useState("");
-  const [goalEndDate, setGoalEndDate] = useState("");
+  const [goalDate, setGoalDate] = useState("");
   const [savedGoals, setSavedGoals] = useState([]);
 
   // Subscriptions State
@@ -161,7 +161,7 @@ export default function App() {
 
   const numericSalary = Math.max(0, Number(salaryInput) || 0);
   const parsedGoalAmount = Math.max(0, Number(goalTargetAmount) || 0);
-  const goalMonthsCount = getMonthsBetween(todayIso, goalEndDate);
+  const goalMonthsCount = getMonthsBetween(todayIso, goalDate);
   const monthlySaveNeeded =
     parsedGoalAmount > 0 ? Math.ceil(parsedGoalAmount / goalMonthsCount) : 0;
 
@@ -214,8 +214,9 @@ export default function App() {
         trip_lifestyle_inr: lifestyle,
         advice: data.advice || "Dynamic budget updated.",
       });
-      if (dailyCap === 0 && lifestyle > 0) {
-        setDailyCap(Math.max(100, Math.round(lifestyle / 30)));
+      if (dailyAllowance === 0) {
+        const basePool = dailySourceBucket === "needs" ? needs : lifestyle;
+        if (basePool > 0) setDailyAllowance(Math.max(100, Math.round(basePool / 30)));
       }
       setStatusMsg("Budget initialized (+25 XP)");
       handleEarnXp(25);
@@ -231,8 +232,9 @@ export default function App() {
         trip_lifestyle_inr: lifestyle,
         advice: `Available after fixed costs (${formatINR(parsedFixed)}): ${formatINR(available)}. Needs ${formatINR(needs)}, Savings ${formatINR(savings)}, Lifestyle ${formatINR(lifestyle)}.`,
       });
-      if (dailyCap === 0 && lifestyle > 0) {
-        setDailyCap(Math.max(100, Math.round(lifestyle / 30)));
+      if (dailyAllowance === 0) {
+        const basePool = dailySourceBucket === "needs" ? needs : lifestyle;
+        if (basePool > 0) setDailyAllowance(Math.max(100, Math.round(basePool / 30)));
       }
       setStatusMsg("Calculated locally from salary and fixed expenses.");
     } finally {
@@ -240,18 +242,18 @@ export default function App() {
     }
   };
 
-  const handleSetDailyCap = (e) => {
+  const handleSetDailyAllowance = (e) => {
     e.preventDefault();
-    const cap = Math.max(0, Number(dailyCapInput) || 0);
-    if (cap <= 0) return;
-    setDailyCap(cap);
-    setDailyCapInput("");
+    const amt = Math.max(0, Number(dailyAllowanceInput) || 0);
+    if (amt <= 0) return;
+    setDailyAllowance(amt);
+    setDailyAllowanceInput("");
     handleEarnXp(10);
   };
 
   const handleLogDailySpend = (e) => {
     e.preventDefault();
-    const amt = Math.max(0, Number(dailyAmountInput) || 0);
+    const amt = Math.max(0, Number(dailyExpenseInput) || 0);
     if (amt <= 0) return;
 
     setDailySpentToday((prev) => prev + amt);
@@ -264,27 +266,21 @@ export default function App() {
           needs_expenses_inr: Math.max(0, prev.needs_expenses_inr - amt),
         };
       }
-      if (dailySourceBucket === "savings") {
-        return {
-          ...prev,
-          savings_investments_inr: Math.max(0, prev.savings_investments_inr - amt),
-        };
-      }
       return {
         ...prev,
         trip_lifestyle_inr: Math.max(0, prev.trip_lifestyle_inr - amt),
       };
     });
 
-    setDailyAmountInput("");
+    setDailyExpenseInput("");
     handleEarnXp(15);
   };
 
   const handleAddGoalPlan = (e) => {
     e.preventDefault();
-    if (parsedGoalAmount <= 0 || !goalEndDate) return;
+    if (parsedGoalAmount <= 0 || !goalDate) return;
 
-    const months = getMonthsBetween(todayIso, goalEndDate);
+    const months = getMonthsBetween(todayIso, goalDate);
     const checks = Array.from({ length: months }, (_, idx) => ({
       monthIndex: idx + 1,
       label: `Month ${idx + 1}`,
@@ -293,9 +289,9 @@ export default function App() {
 
     const newGoal = {
       id: Date.now(),
-      title: goalTitle.trim() || "Upcoming Plan",
+      title: goalTitle.trim() || "Upcoming Event / Goal",
       targetAmount: parsedGoalAmount,
-      endDate: goalEndDate,
+      targetDate: goalDate,
       months,
       monthlySave: Math.ceil(parsedGoalAmount / months),
       checks,
@@ -304,7 +300,7 @@ export default function App() {
     setSavedGoals((prev) => [newGoal, ...prev]);
     setGoalTitle("");
     setGoalTargetAmount("");
-    setGoalEndDate("");
+    setGoalDate("");
     handleEarnXp(20);
   };
 
@@ -362,8 +358,13 @@ export default function App() {
     .filter((s) => s.paid)
     .reduce((sum, s) => sum + s.amount, 0);
 
-  const totalGoalMonthly = savedGoals.reduce((sum, g) => sum + g.monthlySave, 0);
-  const dailyRemaining = dailyCap > 0 ? Math.max(0, dailyCap - dailySpentToday) : 0;
+  const activeBucketPool =
+    dailySourceBucket === "needs"
+      ? budget.needs_expenses_inr
+      : budget.trip_lifestyle_inr;
+
+  const dailyRemaining =
+    dailyAllowance > 0 ? Math.max(0, dailyAllowance - dailySpentToday) : 0;
   const xpProgress = ((gamification.xp % 500) / 500) * 100;
 
   return (
@@ -443,9 +444,9 @@ export default function App() {
                 </div>
               </div>
               <div className="stat-tile">
-                <div className="stat-label">Fixed Costs</div>
+                <div className="stat-label">Spent This Month</div>
                 <div className="stat-value" style={{ color: "#f43f5e" }}>
-                  {formatINR(fixedExpenses)}
+                  {formatINR(spentThisMonth)}
                 </div>
               </div>
               <div className="stat-tile">
@@ -588,56 +589,66 @@ export default function App() {
             <div className="card-header">
               <h2 className="card-title">
                 <Coins size={19} color="#22d3ee" />
-                Daily Spend Tracker
+                Daily Spend (Needs or Lifestyle)
               </h2>
-              <span style={{ fontSize: "0.82rem", fontWeight: 700, color: "#34d399" }}>
-                Today: {formatINR(dailySpentToday)}{" "}
-                {dailyCap > 0 ? `/ ${formatINR(dailyCap)}` : ""}
+              <span style={{ fontSize: "0.8rem", fontWeight: 700, color: "#38bdf8" }}>
+                Pool: {formatINR(activeBucketPool)}
               </span>
             </div>
 
-            <form onSubmit={handleSetDailyCap} className="input-group" style={{ marginTop: 0 }}>
+            <p style={{ fontSize: "0.82rem", color: "#94a3b8" }}>
+              Pick which fund to draw daily expenses from:
+            </p>
+
+            <div className="bucket-choice-group">
+              <button
+                type="button"
+                onClick={() => setDailySourceBucket("needs")}
+                className={`bucket-choice-btn ${dailySourceBucket === "needs" ? "selected" : ""}`}
+              >
+                Needs ({formatINR(budget.needs_expenses_inr)})
+              </button>
+              <button
+                type="button"
+                onClick={() => setDailySourceBucket("lifestyle")}
+                className={`bucket-choice-btn ${dailySourceBucket === "lifestyle" ? "selected" : ""}`}
+              >
+                Lifestyle ({formatINR(budget.trip_lifestyle_inr)})
+              </button>
+            </div>
+
+            <form onSubmit={handleSetDailyAllowance} className="input-group">
               <input
                 type="number"
-                value={dailyCapInput}
-                onChange={(e) => setDailyCapInput(e.target.value)}
-                placeholder="Set daily spend limit (₹)"
+                value={dailyAllowanceInput}
+                onChange={(e) => setDailyAllowanceInput(e.target.value)}
+                placeholder="Daily spend allowance (₹)"
                 className="clean-input"
               />
               <button type="submit" className="btn-primary">
-                Set Limit
+                Set Daily ₹
               </button>
             </form>
 
-            <form onSubmit={handleLogDailySpend} className="input-group" style={{ marginTop: "1rem" }}>
+            <form onSubmit={handleLogDailySpend} className="input-group">
               <input
                 type="number"
-                value={dailyAmountInput}
-                onChange={(e) => setDailyAmountInput(e.target.value)}
-                placeholder="Today's spend amount (₹)"
+                value={dailyExpenseInput}
+                onChange={(e) => setDailyExpenseInput(e.target.value)}
+                placeholder={`Spend today from ${dailySourceBucket === "needs" ? "Needs" : "Lifestyle"} (₹)`}
                 className="clean-input"
                 required
               />
-              <select
-                value={dailySourceBucket}
-                onChange={(e) => setDailySourceBucket(e.target.value)}
-                className="clean-input"
-                style={{ flex: "0 1 160px" }}
-              >
-                <option value="lifestyle">From Lifestyle</option>
-                <option value="needs">From Needs</option>
-                <option value="savings">From Savings</option>
-              </select>
               <button type="submit" className="btn-primary">
-                <Plus size={15} /> Log Spend
+                <Plus size={15} /> Spend
               </button>
             </form>
 
             <div className="metrics-3">
               <div className="stat-tile">
-                <div className="stat-label">Daily Limit</div>
+                <div className="stat-label">Daily Allowance</div>
                 <div className="stat-value" style={{ color: "#38bdf8" }}>
-                  {formatINR(dailyCap)}
+                  {formatINR(dailyAllowance)}
                 </div>
               </div>
               <div className="stat-tile">
@@ -647,7 +658,7 @@ export default function App() {
                 </div>
               </div>
               <div className="stat-tile">
-                <div className="stat-label">Remaining Today</div>
+                <div className="stat-label">Daily Left</div>
                 <div className="stat-value" style={{ color: "#34d399" }}>
                   {formatINR(dailyRemaining)}
                 </div>
@@ -664,22 +675,19 @@ export default function App() {
             <div className="card-header">
               <h2 className="card-title">
                 <CalendarPlus size={19} color="#fbbf24" />
-                Event & Goal Calendar Planner
+                Calendar Event & Goal Planner
               </h2>
-              <span style={{ fontSize: "0.78rem", color: "#94a3b8" }}>
-                Monthly total: {formatINR(totalGoalMonthly)}/mo
-              </span>
             </div>
 
             <p style={{ fontSize: "0.83rem", color: "#94a3b8" }}>
-              Choose a target end date on the calendar to see how much to save each month (exact split, no extra returns).
+              Select a target day, month, and year on the calendar to calculate exact monthly savings needed (no extra investment returns assumed).
             </p>
 
             <form onSubmit={handleAddGoalPlan} style={{ marginTop: "0.85rem" }}>
               <div className="input-group" style={{ marginTop: 0 }}>
                 <input
                   type="text"
-                  placeholder="Event / item name (optional)"
+                  placeholder="Event or goal title (optional)"
                   value={goalTitle}
                   onChange={(e) => setGoalTitle(e.target.value)}
                   className="clean-input"
@@ -695,8 +703,8 @@ export default function App() {
                 <input
                   type="date"
                   min={todayIso}
-                  value={goalEndDate}
-                  onChange={(e) => setGoalEndDate(e.target.value)}
+                  value={goalDate}
+                  onChange={(e) => setGoalDate(e.target.value)}
                   className="clean-input"
                   required
                 />
@@ -728,7 +736,7 @@ export default function App() {
 
                 <button
                   type="submit"
-                  disabled={parsedGoalAmount <= 0 || !goalEndDate}
+                  disabled={parsedGoalAmount <= 0 || !goalDate}
                   className="btn-primary"
                 >
                   <Plus size={16} /> Add
@@ -739,66 +747,77 @@ export default function App() {
 
           <div className="neon-card">
             <h2 className="card-title" style={{ marginBottom: "0.85rem" }}>
-              Saved Goals & Monthly Checkmarks
+              Goal Progress & Monthly Checkmarks
             </h2>
 
             {savedGoals.length === 0 ? (
               <div style={{ fontSize: "0.84rem", color: "#94a3b8", padding: "0.8rem 0" }}>
-                No goal plans added yet. Add a target amount and calendar end date on the left.
+                No calendar goals added yet. Pick a target amount and calendar date on the left.
               </div>
             ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
-                {savedGoals.map((g) => (
-                  <div
-                    key={g.id}
-                    style={{
-                      background: "rgba(7, 11, 20, 0.78)",
-                      border: "1px solid rgba(255, 255, 255, 0.08)",
-                      borderRadius: "16px",
-                      padding: "0.95rem",
-                    }}
-                  >
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.9rem" }}>
+                {savedGoals.map((g) => {
+                  const completedCount = g.checks.filter((c) => c.completed).length;
+                  const progressPct = Math.round((completedCount / g.checks.length) * 100);
+                  return (
                     <div
+                      key={g.id}
                       style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        gap: "0.5rem",
+                        background: "rgba(7, 11, 20, 0.78)",
+                        border: "1px solid rgba(255, 255, 255, 0.08)",
+                        borderRadius: "16px",
+                        padding: "0.95rem",
                       }}
                     >
-                      <div>
-                        <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>{g.title}</div>
-                        <div style={{ fontSize: "0.76rem", color: "#94a3b8" }}>
-                          Target {formatINR(g.targetAmount)} • Ends{" "}
-                          {formatEndDateLabel(g.endDate)} • {formatINR(g.monthlySave)}/mo
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveGoalPlan(g.id)}
-                        className="pill-btn"
-                        style={{ color: "#fb7185", borderColor: "rgba(244, 63, 94, 0.3)" }}
-                        title="Delete goal"
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: "0.5rem",
+                        }}
                       >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-
-                    <div className="month-check-row">
-                      {g.checks.map((c) => (
+                        <div>
+                          <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>{g.title}</div>
+                          <div style={{ fontSize: "0.76rem", color: "#94a3b8" }}>
+                            Target {formatINR(g.targetAmount)} • Date:{" "}
+                            {formatCalendarDate(g.targetDate)} • {formatINR(g.monthlySave)}/mo
+                          </div>
+                        </div>
                         <button
-                          key={c.monthIndex}
                           type="button"
-                          onClick={() => handleToggleMonthCheck(g.id, c.monthIndex)}
-                          className={`month-chip ${c.completed ? "done" : ""}`}
+                          onClick={() => handleRemoveGoalPlan(g.id)}
+                          className="pill-btn"
+                          style={{ color: "#fb7185", borderColor: "rgba(244, 63, 94, 0.3)" }}
+                          title="Delete goal"
                         >
-                          {c.completed && <Check size={12} />}
-                          {c.label}
+                          <Trash2 size={13} />
                         </button>
-                      ))}
+                      </div>
+
+                      <div style={{ fontSize: "0.74rem", color: "#34d399", fontWeight: 700, marginTop: "0.55rem" }}>
+                        Tracker: {completedCount} / {g.checks.length} months ticked ({progressPct}%)
+                      </div>
+                      <div className="xp-track" style={{ width: "100%", marginTop: "0.3rem" }}>
+                        <div className="xp-fill" style={{ width: `${progressPct}%` }} />
+                      </div>
+
+                      <div className="month-check-row">
+                        {g.checks.map((c) => (
+                          <button
+                            key={c.monthIndex}
+                            type="button"
+                            onClick={() => handleToggleMonthCheck(g.id, c.monthIndex)}
+                            className={`month-chip ${c.completed ? "done" : ""}`}
+                          >
+                            {c.completed && <Check size={12} />}
+                            {c.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

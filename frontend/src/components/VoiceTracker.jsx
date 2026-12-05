@@ -13,7 +13,7 @@ export default function VoiceTracker({
 }) {
   const [transcript, setTranscript] = useState("");
   const [aiReply, setAiReply] = useState(
-    "നമസ്കാരം! ഈ ആപ്പിനെക്കുറിച്ചുള്ള സംശയങ്ങൾ, സേവിങ്സ് ടിപ്സ്, ഗോൾ പ്ലാനിങ്, അല്ലെങ്കിൽ ബഡ്ജറ്റ് മാറ്റങ്ങൾ എന്നിവ മലയാളത്തിൽ ചോദിക്കൂ. ഞാൻ ചെയ്തുകൊടുക്കാം."
+    "നമസ്കാരം! ഈ ആപ്പിനെക്കുറിച്ചുള്ള സംശയങ്ങൾ, സേവിങ്സ് ടിപ്സ്, ഗോൾ പ്ലാനിങ്, അല്ലെങ്കിൽ ബഡ്ജറ്റ് മാറ്റങ്ങൾ എന്നിവ മലയാളത്തിൽ ചോദിക്കൂ."
   );
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -125,7 +125,7 @@ export default function VoiceTracker({
         releaseMicStream();
         const errorMap = {
           "not-allowed": "മൈക്രോഫോൺ അനുമതി നിഷേധിച്ചു. ബ്രൗസർ സെറ്റിങ്സിൽ മൈക്ക് Allow ചെയ്യുക.",
-          "no-speech": "ശബ്ദം കേട്ടില്ല. മൈക്ക് അടുത്ത് വെച്ച് വീണ്ടും സംസാരിക്കൂ.",
+          "no-speech": "ശബ്ദം കേട്ടില്ല. വീണ്ടും സംസാരിക്കൂ.",
           "audio-capture": "മൈക്രോഫോൺ കണ്ടെത്താനായില്ല.",
         };
         if (errorMap[event.error]) setAiReply(errorMap[event.error]);

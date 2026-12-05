@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Plus, Edit2, Trash2, Check, X, Bell, CheckCircle2 } from "lucide-react";
+import { Plus, Edit2, Trash2, Check, X, Bell, Sparkles } from "lucide-react";
 
 export default function SubscriptionManager({
   subscriptions,
@@ -81,7 +81,7 @@ export default function SubscriptionManager({
         <form
           onSubmit={handleSave}
           style={{
-            background: "rgba(7, 11, 20, 0.85)",
+            background: "rgba(7, 11, 20, 0.88)",
             border: "1px solid rgba(56, 189, 248, 0.3)",
             borderRadius: "16px",
             padding: "1rem",
@@ -129,7 +129,7 @@ export default function SubscriptionManager({
 
       <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
         {subscriptions.length === 0 && (
-          <div style={{ fontSize: "0.84rem", color: "#94a3b8", textAlign: "center", padding: "0.85rem" }}>
+          <div style={{ fontSize: "0.84rem", color: "#94a3b8", textAlign: "center", padding: "0.9rem" }}>
             No subscriptions yet. Click "Add" to create one.
           </div>
         )}
@@ -149,15 +149,10 @@ export default function SubscriptionManager({
               <button
                 type="button"
                 onClick={() => onTogglePaid(sub)}
-                className="pill-btn"
-                style={{
-                  background: sub.paid ? "rgba(16, 185, 129, 0.2)" : undefined,
-                  borderColor: sub.paid ? "#10b981" : undefined,
-                  color: sub.paid ? "#34d399" : undefined,
-                }}
+                className={sub.paid ? "paid-stamp-3d" : "pill-btn"}
               >
-                <CheckCircle2 size={13} />
-                {sub.paid ? "Paid" : "Pay"}
+                <Sparkles size={13} />
+                {sub.paid ? "Paid ✨ ✓" : "Paid"}
               </button>
 
               <button type="button" onClick={() => startEdit(sub)} className="pill-btn" title="Edit">
