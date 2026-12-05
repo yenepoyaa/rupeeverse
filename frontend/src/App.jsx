@@ -1,12 +1,12 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useRef } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls, Float, MeshDistortMaterial, Sphere } from "@react-three/drei";
 import {
   Bell, LayoutDashboard, Bot, Settings, PieChart,
-  RefreshCw, Send, ShieldCheck, AlertCircle, Mic, MicOff
+  ShieldCheck, AlertCircle
 } from "lucide-react";
+import VoiceTracker from "./components/VoiceTracker";
 
-// --- Three.js 3D Mascot Component ---
 function MascotMorphic() {
   const meshRef = useRef();
   useFrame((state) => {
@@ -49,7 +49,6 @@ export default function App() {
   const [optimizing, setOptimizing] = useState(false);
   const [aiStatus, setAiStatus] = useState("");
 
-  // Financial State
   const [budget, setBudget] = useState({
     needs_expenses_inr: 0,
     savings_investments_inr: 0,
@@ -65,64 +64,14 @@ export default function App() {
     { id: 2, name: "സ്ട്രീമിംഗ്", amount: 899, due: "മാസംതോറും • 8", paid: false },
   ]);
 
-  // AI Chat & Voice State (Malayalam Advisor)
-  const [messages, setMessages] = useState([
-    {
-      role: "assistant",
-      content: "നമസ്കാരം! ഞാൻ നിങ്ങളുടെ റുപ്പി വേഴ്സ് മലയാളം സാമ്പത്തിക ഉപദേഷ്ടാവാണ്. നിങ്ങളുടെ ബഡ്ജറ്റ്, അധികച്ചെലവുകൾ അല്ലെങ്കിൽ പണം പുനഃക്രമീകരിക്കുന്നതിനെക്കുറിച്ച് ടൈപ്പ് ചെയ്യുകയോ മൈക്ക് ബട്ടൺ അമർത്തി സംസാരിക്കുകയോ ചെയ്യാം."
-    }
-  ]);
-  const [inputMessage, setInputMessage] = useState("");
-  const [isAiTyping, setIsAiTyping] = useState(false);
-  const [isListening, setIsListening] = useState(false);
-  const recognitionRef = useRef(null);
-
   const numericSalary = Math.max(0, Number(salaryInput) || 0);
 
-  // Setup Web Speech API for Malayalam / English Voice Input
-  useEffect(() => {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (SpeechRecognition) {
-      const recognition = new SpeechRecognition();
-      recognition.lang = "ml-IN";
-      recognition.interimResults = false;
-      recognition.maxAlternatives = 1;
-
-      recognition.onstart = () => setIsListening(true);
-      recognition.onend = () => setIsListening(false);
-      recognition.onerror = (event) => {
-        console.error("Speech Recognition Error:", event.error);
-        setIsListening(false);
-        alert("മൈക്രോഫോൺ ഉപയോഗിക്കാൻ ബ്രൗസർ പെർമിഷൻ അനുവദിക്കുക.");
-      };
-      recognition.onresult = (event) => {
-        const transcript = event.results[0][0].transcript;
-        setInputMessage((prev) => (prev ? `${prev} ${transcript}` : transcript));
-      };
-
-      recognitionRef.current = recognition;
-    }
-  }, []);
-
-  const toggleVoiceRecording = () => {
-    if (!recognitionRef.current) {
-      alert("നിങ്ങളുടെ ബ്രൗസർ വോയിസ് റെക്കഗ്നിഷൻ പിന്തുണയ്ക്കുന്നില്ല. Chrome ഉപയോഗിക്കുക.");
-      return;
-    }
-    if (isListening) {
-      recognitionRef.current.stop();
-    } else {
-      recognitionRef.current.start();
-    }
-  };
-
-  // Helper Formatters (en-IN Lakhs/Crores)
   const formatINR = (val) => {
     return new Intl.NumberFormat("en-IN", {
       style: "currency",
       currency: "INR",
       maximumFractionDigits: 0,
-    }).format(val);
+    }).format(val || 0);
   };
 
   const formatCompactINR = (val) => {
@@ -131,10 +80,16 @@ export default function App() {
       currency: "INR",
       notation: "compact",
       maximumFractionDigits: 1,
-    }).format(val);
+    }).format(val || 0);
   };
 
-  // AI Salary Analysis
+  const handleEarnXp = (amount) => {
+    setGamification((prev) => {
+      const nextXp = prev.xp + (Number(amount) || 0);
+      return { xp: nextXp, level: Math.floor(nextXp / 500) + 1 };
+    });
+  };
+
   const handleAnalyzeSalary = async (customAmount) => {
     const targetSalary = typeof customAmount === "number" ? customAmount : numericSalary;
     if (!Number.isFinite(targetSalary) || targetSalary <= 0) {
@@ -162,6 +117,7 @@ export default function App() {
         advice: data.advice || "വിശകലനം പൂർത്തിയായി.",
       });
       setAiStatus("ജെമിനി AI ഉപയോഗിച്ച് ബഡ്ജറ്റ് പുതുക്കി!");
+      handleEarnXp(30);
     } catch (error) {
       console.error("API Error:", error);
       const expenses = Math.round(targetSalary * 0.5);
@@ -180,55 +136,22 @@ export default function App() {
     }
   };
 
-  // Malayalam AI Advisor Chat
-  const handleSendChat = async (e) => {
-    e.preventDefault();
-    if (!inputMessage.trim() || isAiTyping) return;
-
-    const userText = inputMessage;
-    setInputMessage("");
-    setMessages((prev) => [...prev, { role: "user", content: userText }]);
-    setIsAiTyping(true);
-
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/chat/`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          message: userText,
-          context: {
-            current_salary: numericSalary,
-            current_budget: budget,
-            current_spending: spentThisMonth,
-          },
-        }),
-      });
-
-      let aiReply = "ക്ഷമിക്കണം, എനിക്ക് ഇപ്പോൾ മറുപടി നൽകാൻ സാധിക്കുന്നില്ല.";
-      if (response.ok) {
-        const data = await response.json();
-        aiReply = data.reply;
-      }
-      setMessages((prev) => [...prev, { role: "assistant", content: aiReply }]);
-    } catch (err) {
-      console.error("Chat Error:", err);
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content: "സെർവറുമായി ബന്ധപ്പെടാൻ സാധിച്ചില്ല. അല്പം കഴിഞ്ഞ് വീണ്ടും ശ്രമിക്കുക.",
-        },
-      ]);
-    } finally {
-      setIsAiTyping(false);
-    }
+  const handleBudgetRemapped = (newBudget) => {
+    if (!newBudget || typeof newBudget !== "object") return;
+    setBudget((prev) => ({
+      needs_expenses_inr: Number(newBudget.needs_expenses_inr ?? prev.needs_expenses_inr) || 0,
+      savings_investments_inr: Number(newBudget.savings_investments_inr ?? prev.savings_investments_inr) || 0,
+      trip_lifestyle_inr: Number(newBudget.trip_lifestyle_inr ?? prev.trip_lifestyle_inr) || 0,
+      advice: newBudget.advice || prev.advice,
+    }));
   };
 
-  const handleEarnXp = (amount) => {
-    setGamification((prev) => {
-      const nextXp = prev.xp + amount;
-      return { xp: nextXp, level: Math.floor(nextXp / 500) + 1 };
-    });
+  const handleTransactionAdded = ({ transaction, fallbackXp = 20 }) => {
+    const amt = Math.max(0, Number(transaction?.amount) || 0);
+    if (amt > 0 && transaction?.category === "EXPENSE") {
+      setSpentThisMonth((prev) => prev + amt);
+    }
+    handleEarnXp(fallbackXp);
   };
 
   const paidSubs = subscriptions
@@ -238,7 +161,6 @@ export default function App() {
 
   return (
     <div className="bg-slate-950 min-h-screen text-slate-100 font-sans pb-16">
-      {/* Top Header */}
       <header className="sticky top-0 z-50 backdrop-blur-xl bg-slate-900/80 border-b border-slate-800 p-4 flex flex-wrap justify-between items-center gap-3 shadow-lg">
         <div>
           <h1 className="text-xl sm:text-2xl font-black bg-gradient-to-r from-emerald-400 to-amber-400 bg-clip-text text-transparent flex items-center gap-2">
@@ -247,7 +169,6 @@ export default function App() {
           <p className="text-xs text-slate-400">Next-Gen Malayalam Wealth & AI Command Center</p>
         </div>
 
-        {/* XP Badge */}
         <div className="bg-slate-950/60 border border-slate-700/50 rounded-2xl px-3 py-2 flex items-center gap-3">
           <span className="bg-emerald-500/20 text-emerald-400 font-bold px-2.5 py-1 rounded-lg text-xs">
             LVL {gamification.level}
@@ -267,7 +188,6 @@ export default function App() {
         </div>
       </header>
 
-      {/* Responsive Navigation Tabs */}
       <nav className="flex justify-center gap-2 my-5 px-3 flex-wrap">
         {[
           { id: "dashboard", label: "ഡാഷ്‌ബോർഡ്", icon: LayoutDashboard },
@@ -294,9 +214,7 @@ export default function App() {
         })}
       </nav>
 
-      {/* Tab Content */}
       <main className="max-w-7xl mx-auto px-4 mt-4">
-        {/* TAB 1: DASHBOARD */}
         {activeTab === "dashboard" && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-center bg-slate-900/50 p-6 rounded-3xl border border-slate-800">
@@ -329,7 +247,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Subscriptions Section */}
             <div className="bg-slate-900/60 p-6 rounded-3xl border border-slate-800">
               <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
                 <Bell className="text-rose-400" size={20} /> സബ്‌സ്‌ക്രിപ്ഷനുകൾ
@@ -373,7 +290,6 @@ export default function App() {
           </div>
         )}
 
-        {/* TAB 2: BUDGET ANALYSIS */}
         {activeTab === "analysis" && (
           <div className="max-w-2xl mx-auto bg-slate-900/60 p-6 sm:p-8 rounded-3xl border border-slate-800 space-y-6">
             <h2 className="text-xl sm:text-2xl font-black text-center">AI പ്രതിമാസ വരുമാന ബഡ്ജറ്റ് പ്ലാനർ</h2>
@@ -424,91 +340,18 @@ export default function App() {
           </div>
         )}
 
-        {/* TAB 3: AI ADVISOR (Text + Malayalam Voice Input) */}
         {activeTab === "ai-advisor" && (
-          <div className="max-w-4xl mx-auto h-[560px] bg-slate-900/60 rounded-3xl border border-slate-800 flex flex-col overflow-hidden">
-            <div className="p-4 bg-slate-900 border-b border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-gradient-to-tr from-emerald-500 to-teal-400 rounded-full flex items-center justify-center">
-                  <Bot size={22} className="text-white" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-white text-sm sm:text-base">റുപ്പി വേഴ്സ് മലയാളം AI</h3>
-                  <span className="text-xs text-emerald-400 flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" /> വോയിസ് & ചാറ്റ് സജ്ജം
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Chat Messages */}
-            <div className="flex-1 p-4 sm:p-6 overflow-y-auto space-y-4">
-              {messages.map((msg, index) => (
-                <div
-                  key={index}
-                  className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
-                >
-                  <div
-                    className={`max-w-[85%] p-3.5 rounded-2xl text-sm leading-relaxed ${
-                      msg.role === "user"
-                        ? "bg-emerald-500 text-white rounded-tr-none"
-                        : "bg-slate-800 border border-slate-700 text-slate-200 rounded-tl-none"
-                    }`}
-                  >
-                    {msg.content}
-                  </div>
-                </div>
-              ))}
-              {isAiTyping && (
-                <div className="flex justify-start">
-                  <div className="bg-slate-800 px-4 py-3 rounded-2xl rounded-tl-none text-slate-400 text-xs flex items-center gap-2">
-                    <RefreshCw size={14} className="animate-spin text-emerald-400" />
-                    AI ബഡ്ജറ്റ് റീമാപ്പ് ചെയ്യുന്നു...
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Input Form with Voice Mic Button */}
-            <form
-              onSubmit={handleSendChat}
-              className="p-3 sm:p-4 bg-slate-900 border-t border-slate-800 flex items-center gap-2"
-            >
-              <button
-                type="button"
-                onClick={toggleVoiceRecording}
-                title="മലയാളത്തിൽ സംസാരിക്കുക"
-                className={`p-3 rounded-2xl transition flex items-center justify-center ${
-                  isListening
-                    ? "bg-rose-500 text-white animate-pulse"
-                    : "bg-slate-800 hover:bg-slate-700 text-emerald-400"
-                }`}
-              >
-                {isListening ? <MicOff size={20} /> : <Mic size={20} />}
-              </button>
-              <input
-                type="text"
-                value={inputMessage}
-                onChange={(e) => setInputMessage(e.target.value)}
-                placeholder={
-                  isListening
-                    ? "കേൾക്കുന്നു... മലയാളത്തിൽ സംസാരിക്കൂ"
-                    : "ഉദാ: 3000 രൂപ അധികച്ചെലവ് വന്നു, ബഡ്ജറ്റ് എങ്ങനെ മാറ്റാം?"
-                }
-                className="flex-1 bg-slate-950 border border-slate-700 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:border-emerald-500"
-              />
-              <button
-                type="submit"
-                disabled={isAiTyping || !inputMessage.trim()}
-                className="bg-emerald-500 hover:bg-emerald-600 text-white p-3 rounded-2xl transition disabled:opacity-50 flex items-center justify-center"
-              >
-                <Send size={20} />
-              </button>
-            </form>
+          <div className="max-w-4xl mx-auto">
+            <VoiceTracker
+              salary={numericSalary}
+              budget={budget}
+              spentThisMonth={spentThisMonth}
+              onBudgetRemapped={handleBudgetRemapped}
+              onTransactionAdded={handleTransactionAdded}
+            />
           </div>
         )}
 
-        {/* TAB 4: SETTINGS */}
         {activeTab === "settings" && (
           <div className="max-w-2xl mx-auto bg-slate-900/60 p-6 sm:p-8 rounded-3xl border border-slate-800 space-y-6">
             <h2 className="text-xl sm:text-2xl font-black">ക്രമീകരണങ്ങൾ</h2>
